@@ -8,6 +8,7 @@
 // `window.dispatchEvent(new CustomEvent("kivi:signin", {detail: {forge: id}}))`
 // (the review panel does, so it needs no Tauri imports; no detail = the default
 // forge chooser), and hears about saved settings through the "kivi:settings" event.
+// `kivi:open-settings` ({detail: {section: "signin-app"}}) opens Settings at a section.
 //
 // Settings → KiCad links an installed KiCad (settings.kicad, from kicad_inspect):
 // "Open in KiCad" uses its program, and the 3D view its path variables.
@@ -298,7 +299,17 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     }
   });
 
-  async function openSettings() {
+  const scrollToSection = (section) => {
+    const target = section === "signin-app" ? $("#set-signin-app") : null;
+    target?.scrollIntoView?.({ block: "start" });
+    target?.focus({ preventScroll: true });
+  };
+
+  async function openSettings(section = null) {
+    if (dlg.open) {
+      scrollToSection(section);
+      return;
+    }
     const { DEFAULT_MODEL_BASE } = await import("../pcb/board3d.js"); // three.js: only when needed
     const s = settings();
     $("#set-sch-dark").checked = s.schDark === true;
@@ -310,6 +321,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     kicadBox.value = kicad?.program ?? "";
     showKicad(describeKicad(kicad));
     dlg.showModal();
+    scrollToSection(section);
     // KiCad's own paths may have changed since it was linked (Preferences → Configure Paths).
     if (kicad) {
       const program = kicad.program;
@@ -398,6 +410,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
 
   initUpdates(() => renderAccount());
   window.addEventListener("kivi:signin", (e) => signIn(e.detail?.forge ?? null));
+  window.addEventListener("kivi:open-settings", (e) => openSettings(e.detail?.section ?? null).catch((err) => toast(`Couldn't open Settings: ${err.message ?? err}`, true)));
   return { renderAccount, signIn };
 }
 

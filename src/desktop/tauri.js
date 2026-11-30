@@ -4,7 +4,7 @@
 
 import { settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { FORGES, forge } from "../forge/index.js";
-import { mustSignOut, normaliseSlug, pickApp } from "./signin-app.js";
+import { mustSignOut, normaliseSlug, pickApp, privateStepNeeded } from "./signin-app.js";
 
 const T = window.__TAURI__;
 export const isDesktop = !!T;
@@ -406,6 +406,12 @@ const signinHtml = (f) => `
     <p class="muted settings-hint">The app isn't installed on your account or any of your organisations yet, so only
       public repositories are visible. Install it on ${escapeHtml(f.name)}, pick the repositories, then close this dialog.</p>
   </div>
+  <div data-step="private" hidden>
+    <p>Signed in. KiVi's built-in ${escapeHtml(f.auth.appName)} is private, so only its owner can install it: ${escapeHtml(f.name)} would show “page not found”.</p>
+    <p class="muted settings-hint">Public repositories work now. To read your private repositories, create your own
+      ${escapeHtml(f.auth.appName)} (it stays yours: nobody else gets access) and choose it in Settings → Sign-in app.</p>
+    <p class="muted settings-hint">The app's owner can <button type="button" id="signin-install-anyway" class="btn small">Install anyway</button></p>
+  </div>
   <div class="row end gap">
     <button value="cancel" class="btn">Cancel</button>
     <button type="button" id="signin-go" class="btn primary">Continue</button>
@@ -535,14 +541,34 @@ export async function signInTo(f) {
   return null;
 }
 
-/** GitHub: if the App isn't installed anywhere the user can see, point them at the install page. */
+/**
+ * GitHub: if the App isn't installed anywhere the user can see, point them at
+ * the install page, or, when it's KiVi's private built-in App (which nobody
+ * but its owner can install), explain that and offer their own app.
+ */
 async function offerInstall(f, dlg, step, go, token) {
   if (!f.hasAppInstallation) return;
+  const app = await signInApp(f);
   const url = await appInstallUrl(f);
   if (!url || (await f.hasAppInstallation(token)) !== false) return; // installed, or the forge can't tell
-  step("install");
-  go.textContent = `Install on ${f.name}`;
-  go.onclick = () => T.opener.openUrl(url);
+  const isPublic = app.slug && f.appIsPublic ? await f.appIsPublic(app.slug) : null;
+  const done = new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
   dlg.querySelector('button[value="cancel"]').textContent = "Done";
-  await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+  if (privateStepNeeded({ installed: false, source: app.source, isPublic })) {
+    step("private");
+    go.textContent = "Set up my own app…";
+    go.onclick = () => {
+      dlg.close();
+      openSettingsAt("signin-app");
+    };
+    dlg.querySelector("#signin-install-anyway").onclick = () => T.opener.openUrl(url);
+  } else {
+    step("install");
+    go.textContent = `Install on ${f.name}`;
+    go.onclick = () => T.opener.openUrl(url);
+  }
+  await done;
 }
+
+/** Ask the header to open Settings, scrolled to a section (account.js owns the dialog). */
+export const openSettingsAt = (section) => window.dispatchEvent(new CustomEvent("kivi:open-settings", { detail: { section } }));

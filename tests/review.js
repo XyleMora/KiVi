@@ -334,6 +334,33 @@ const DEMO = kicadDemos("pic_programmer");
   check(repos.every((r) => queries.some((q) => q.includes(` repo:${r}`))), "every repository is searched");
   check(queries.at(-1) === "is:pr is:open archived:false review-requested:@me", "review requests query");
   check(found[0].nwo === "O/R" && found[0].author === "u" && found[0].url === "h1" && mine[0].updatedAt === "2026-11-01T00:00:00Z", "search hits become SearchItems");
+  check(typeof github.appIsPublic === "function", "GitHub can tell whether an App is public");
+  // appIsPublic: 200 public, 404 private, anything else unknown; no token sent; only answers are cached.
+  {
+    const store = new Map();
+    globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+    const calls = [];
+    let status = 200;
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), headers: init?.headers ?? {} });
+      if (status === "throw") throw new Error("offline");
+      return { ok: status === 200, status, json: async () => ({}) };
+    };
+    check((await github.appIsPublic("kivi")) === true && calls[0].url === "https://api.github.com/apps/kivi", "appIsPublic: 200 is public");
+    check(!Object.keys(calls[0].headers).some((h) => /^authorization$/i.test(h)), "appIsPublic sends no Authorization header");
+    status = 500;
+    check((await github.appIsPublic("kivi")) === true && calls.length === 1, "appIsPublic: a known answer is cached for the session");
+    status = 404;
+    check((await github.appIsPublic("hidden")) === false, "appIsPublic: 404 is private");
+    status = 500;
+    check((await github.appIsPublic("other")) === null, "appIsPublic: 500 is unknown");
+    status = "throw";
+    check((await github.appIsPublic("other")) === null, "appIsPublic: a network error is unknown");
+    check(!store.has("kivi.appPublic.other") && store.get("kivi.appPublic.hidden") === "0", "appIsPublic: failures are not cached, answers are");
+    check((await github.appIsPublic("a/b c")) === null && calls.at(-1).url === "https://api.github.com/apps/a%2Fb%20c", "appIsPublic: the name is escaped in the address");
+    delete globalThis.sessionStorage;
+    globalThis.fetch = realFetch;
+  }
   check(github.avatar("a?v=4", 48) === "a?v=4&s=48" && github.avatar("a", 48) === "a?s=48", "avatar sizes");
 }
 

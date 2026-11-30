@@ -233,6 +233,7 @@ export function parseRepoInput(text, preferred = FORGES[0]) {
  * @property {(token: string|null) => Promise<{name: string, email: string}>} gitAuthor
  * @property {(url: string|null, px: number) => string} avatar
  * @property {(token: string) => Promise<boolean|null>} [hasAppInstallation]
+ * @property {(slug: string) => Promise<boolean|null>} [appIsPublic]  whether the App can be installed by anyone (null: unknown); asked without a token
  * @property {{repo: (nwo: string) => string, tree: (nwo: string, branch?: string|null, dir?: string) => string,
  *   compare: (nwo: string, branch: string) => string, newRepo: string,
  *   appInstall?: (slug: string) => string, logo: string}} web  the forge's own pages; `logo`: its

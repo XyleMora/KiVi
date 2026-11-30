@@ -366,6 +366,106 @@ application*, any name and redirect URI, **Confidential unticked**, scopes
   minutes); a big repository is listed 100 files per request.
 - Only gitlab.com for now, not self-hosted GitLab servers.
 
+### Your own sign-in app
+
+KiVi's official builds sign in through KiVi's own GitHub App, which is
+**private**: GitHub only lets a private App be installed by its owner. So
+anyone else can sign in with it and read public repositories, but can't give
+it access to their private ones (its install page says "page not found").
+That's on purpose: the owner of a GitHub App can create tokens for every
+repository it is installed on, so nobody should have to install an App they
+don't control. The way out is an app of your own, which only you hold the keys
+to. Settings → **Sign-in app** takes precedence over the app built into KiVi.
+
+For GitHub (about five minutes, free):
+
+1. On github.com: profile picture → **Settings** → **Developer settings** →
+   **GitHub Apps** → **New GitHub App** (github.com/settings/apps/new).
+2. **GitHub App name**: unique on GitHub, for example `kivi-<your-name>`. The
+   address of its page is the name in lower case with `-` for spaces
+   (`github.com/apps/kivi-your-name`): that is the *URL name*. **Homepage URL**:
+   anything, for example the KiVi repository. Tick **Enable Device Flow**.
+   Untick webhook **Active**. No callback URL is needed (it's ignored by
+   device flow).
+3. Repository permissions: *Metadata: Read-only*, *Contents: Read and write*,
+   *Pull requests: Read and write*, *Issues: Read and write* (the list under
+   GitHub above).
+4. **Where can this GitHub App be installed?**
+   - *Only on this account*: only you can install it, on your own
+     repositories. The most private choice.
+   - *Any account*: other people can also install **your** app on repositories
+     they own that they share with you (see below). It gives nobody access by
+     itself, since each owner chooses where to install it, but as its owner you
+     could create tokens for those repositories, so colleagues are trusting you.
+     It can be changed later (the app's settings → **Advanced** → *Danger zone*;
+     an app already installed on other accounts can't be made private again).
+5. **Create GitHub App**, then copy the **Client ID** from its settings page
+   (not the App ID: they're different numbers) and the URL name.
+6. In KiVi: account menu → **Settings** → **Sign-in app** → tick *Use my own
+   GitHub App*, paste both, **Save**. If you were signed in with another app,
+   KiVi signs you out of GitHub (a token belongs to the app that issued it):
+   that's the "Signed out of GitHub" message.
+7. Sign in again. When it offers **Install on GitHub**, pick *Only select
+   repositories* and choose the ones KiVi should read. They appear in Projects.
+   **Repository access** in the account menu reopens that page later.
+
+For GitLab the same box exists: tick *Use my own GitLab OAuth application* and
+paste its Application ID (created as in GitLab above: **Confidential**
+unticked, scopes **api** and **write_repository**).
+
+To go back to KiVi's built-in app, untick the box and Save (you're signed out
+once more). KiVi doesn't ask for a token anywhere: signing in is still the
+only way to give access.
+
+#### Repositories shared with you
+
+A colleague made you a collaborator on a private repository of theirs. A
+GitHub App only reaches repositories it is **installed on**, and only the
+repository's owner (or an organisation owner) can install an App there, so
+your app can't see it until someone with that right installs it. Three ways:
+
+1. **Their repository, your app**: set your app to *Any account*. Add the
+   repository in KiVi (**+** → Remote project…): the "not found" message has
+   **Copy install link for the owner**. Send it; the owner opens it, chooses
+   *Only select repositories* and the repository. It then shows in your
+   gallery. Best for one-off sharing; the owner trusts you with their
+   repository.
+2. **The owner's app**: the owner creates an app as above (*Any account* if you
+   also want your own repositories), installs it on their repository and tells
+   you its Client ID and URL name; you choose it in Settings → Sign-in app.
+   Trust stays with the owner. You can only use one app at a time.
+3. **An organisation** (the way for teams): keep the repository in a GitHub
+   organisation you both belong to; see *For organisations* below.
+
+#### For organisations
+
+- **An app owned by the organisation:** an organisation owner registers the App
+  under the organisation (profile picture → *Your organizations* → *Settings*
+  → *Developer settings* → *GitHub Apps*), with *Only on this account* so only
+  the organisation can install it, installs it on the organisation choosing
+  the repositories, and shares its Client ID and URL name. Each member picks it
+  in Settings → Sign-in app and sees the repositories the app is installed on
+  **and** that they can access. Only organisation owners hold the app's keys.
+- **An internal build:** a company fork sets the CI variables
+  `KIVI_GITHUB_CLIENT_ID` and `KIVI_GITHUB_APP_SLUG` (its app),
+  `KIVI_UPDATE_REPO` (its fork) and `KIVI_UPDATER_PUBKEY` with the signing
+  secrets (see Updates), so members install and update without configuring
+  anything.
+- Not supported yet: settings pushed by IT without a rebuild, GitHub
+  Enterprise Server hosts, SAML single sign-on messages, several accounts at
+  once.
+
+#### If something doesn't work
+
+- **Install on GitHub shows "page not found"**: the app is private and you
+  aren't its owner. Use your own app (above).
+- **A private repository isn't found** in Remote project… or Link to remote…:
+  your app isn't installed on it. Add it under **Repository access**; if
+  someone else owns it, see *Repositories shared with you*.
+- **"GitHub doesn't know the Client ID"**: check the *Client ID* (not the App
+  ID) in Settings → Sign-in app.
+- **"Enable Device Flow"** error: tick it in the app's settings on github.com.
+
 ## Updates
 
 KiVi looks for a newer release on GitHub shortly after a page opens, then about

@@ -392,6 +392,9 @@ table.rules-table { border-collapse: collapse; width: 100%; max-width: 980px; fo
 .cm-actions .btn { flex: none; }
 .cm-gh { margin-right: auto; font-size: 12px; }
 .settings-hint { font-size: 12px; margin: 6px 0 0; }
+.settings-sub { font-size: 13px; margin: 14px 0 0; }
+.own-app { margin-top: 6px; }
+.own-app-fields[hidden] { display: none; }
 textarea.input { resize: vertical; font-size: 12px; white-space: pre; overflow-x: auto; }
 .pr-chip { font-size: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 1px 9px; color: var(--text); white-space: nowrap; }
 .pr-chip:hover { border-color: var(--accent); }

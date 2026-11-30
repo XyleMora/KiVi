@@ -4,7 +4,7 @@
 
 import { settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { FORGES, forge } from "../forge/index.js";
-import { normaliseSlug, pickApp } from "./signin-app.js";
+import { mustSignOut, normaliseSlug, pickApp } from "./signin-app.js";
 
 const T = window.__TAURI__;
 export const isDesktop = !!T;
@@ -282,6 +282,33 @@ if (isDesktop) {
   for (const [id, acc] of Object.entries(s.accounts ?? {})) if (acc?.token && acc.auth?.token !== acc.token) saveSettings(withAccount(settings(), id, null));
 }
 
+/**
+ * Sign out of `f` when its saved account was signed in through another app
+ * than the one in use now: a token belongs to the app that issued it, so after
+ * the user picks their own app (or two builds sharing settings use different
+ * ones) it would only be rejected. Resolves true when it signed out.
+ * @param {import("../forge/index.js").Forge} f
+ */
+export async function dropStaleAccount(f) {
+  const acc = settings().accounts?.[f.id];
+  if (!acc || !mustSignOut(acc, (await signInApp(f)).clientId)) return false;
+  clearTimeout(refreshTimers.get(f.id));
+  signOut(f);
+  return true;
+}
+
+// At page load, before the first refresh (ensureFreshToken waits for it).
+const staleCheck = isDesktop
+  ? Promise.all(
+      FORGES.map((f) =>
+        dropStaleAccount(f).then(
+          (gone) => gone && toast(`Signed out of ${f.name}: this build uses another sign-in app. Sign in again`),
+          (e) => console.warn("sign-in app check failed:", e),
+        ),
+      ),
+    )
+  : Promise.resolve();
+
 const refreshing = new Map(); // forge id → Promise<token>
 const refreshTimers = new Map();
 const MARGIN = 10 * 60 * 1000; // refresh this long before expiry
@@ -310,6 +337,7 @@ export function ensureFreshToken(f = forge()) {
 export const ensureFreshTokens = () => Promise.all(FORGES.map((f) => ensureFreshToken(f)));
 
 async function refreshIfNeeded(f) {
+  await staleCheck;
   const acc = settings().accounts?.[f.id];
   const auth = acc?.auth;
   if (!auth?.refreshToken || !auth.expires || auth.token !== acc.token) return acc?.token ?? null;

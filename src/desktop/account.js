@@ -14,10 +14,11 @@
 
 import { $, escapeHtml, settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { parseModelSource } from "../sources.js";
-import { forge } from "../forge/index.js";
+import { FORGES, forge } from "../forge/index.js";
+import { buildCustomApps, clientIdLooksOdd } from "./signin-app.js";
 import { ICONS } from "./icons.js";
 import { checkNow, initUpdates, openUpdateDialog, updateState } from "./updates.js";
-import { appInstallUrl, chooseForge, inspectKicad, pickFolder, signInTo, signOut as signOutOf } from "./tauri.js";
+import { appInstallUrl, chooseForge, dropStaleAccount, inspectKicad, pickFolder, signInApp, signInTo, signOut as signOutOf } from "./tauri.js";
 
 // Where KiCad usually is, as the path box's example and the folder picker's start.
 const KICAD_HINT = /Windows/.test(navigator.userAgent)
@@ -25,6 +26,8 @@ const KICAD_HINT = /Windows/.test(navigator.userAgent)
   : /Mac OS X|Macintosh/.test(navigator.userAgent)
     ? "/Applications/KiCad"
     : "/usr";
+
+const USER_GUIDE = "https://github.com/XyleMora/KiVi/blob/main/docs/README.md";
 
 const SETTINGS_HTML = `
 <form method="dialog" class="settings">
@@ -43,6 +46,28 @@ const SETTINGS_HTML = `
     <button type="button" class="btn small" id="set-kicad-browse">Browse…</button>
   </div>
   <div class="muted settings-hint" id="set-kicad-status" aria-live="polite"></div>
+  <div id="set-signin-app" tabindex="-1">
+    <h3 class="settings-sub">Sign-in app</h3>
+    <p class="muted settings-hint">Use your own app to reach your private repositories: nobody else gets access through it.
+      <a href="${USER_GUIDE}#your-own-sign-in-app">How to create one</a></p>
+    ${FORGES.map(
+      (f) => `<div class="own-app" data-forge="${escapeHtml(f.id)}">
+      <label class="check"><input type="checkbox" id="set-own-app-${escapeHtml(f.id)}"> Use my own ${escapeHtml(f.name)} ${escapeHtml(f.auth.appName.replace(/^GitHub /, ""))}</label>
+      <div class="own-app-fields" hidden>
+        <label class="field-label" for="set-own-app-${escapeHtml(f.id)}-id">${escapeHtml(f.auth.idLabel)}</label>
+        <input id="set-own-app-${escapeHtml(f.id)}-id" class="input mono" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(f.auth.idPlaceholder)}">
+        ${
+          f.auth.appSlugKey
+            ? `<label class="field-label" for="set-own-app-${escapeHtml(f.id)}-slug">App URL name (${escapeHtml(f.host)}/apps/<em>name</em>)</label>
+        <input id="set-own-app-${escapeHtml(f.id)}-slug" class="input mono" spellcheck="false" autocomplete="off" placeholder="my-kivi">`
+            : ""
+        }
+        <div class="muted settings-hint error-text" id="set-own-app-${escapeHtml(f.id)}-error" role="alert" hidden></div>
+      </div>
+      <div class="muted settings-hint" id="set-own-app-${escapeHtml(f.id)}-status" aria-live="polite"></div>
+    </div>`,
+    ).join("")}
+  </div>
   <label class="check"><input type="checkbox" id="set-check-updates"> Check for updates</label>
   <div class="row between gap">
     <p class="muted settings-hint" id="set-update-status"></p>
@@ -166,6 +191,58 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     }
   });
 
+  // Settings → Sign-in app: the user's own app per forge (settings.customApps).
+  const ownBox = (f) => $(`#set-own-app-${f.id}`);
+  const ownId = (f) => $(`#set-own-app-${f.id}-id`);
+  const ownSlug = (f) => $(`#set-own-app-${f.id}-slug`);
+  const ownError = (f) => $(`#set-own-app-${f.id}-error`);
+  const showOwn = (f) => ((ownBox(f).closest(".own-app").querySelector(".own-app-fields").hidden = !ownBox(f).checked));
+  for (const f of FORGES) ownBox(f).addEventListener("change", () => showOwn(f));
+  async function showApps() {
+    for (const f of FORGES) {
+      const own = settings().customApps?.[f.id];
+      ownBox(f).checked = !!own?.clientId;
+      ownId(f).value = own?.clientId ?? "";
+      if (ownSlug(f)) ownSlug(f).value = own?.slug ?? "";
+      ownError(f).hidden = true;
+      showOwn(f);
+      const app = await signInApp(f);
+      $(`#set-own-app-${f.id}-status`).textContent =
+        app.source === "custom"
+          ? `Using your app${app.slug ? ` ${app.slug}` : ""}`
+          : app.source === "built"
+            ? "Using KiVi's built-in app"
+            : app.source === "entered"
+              ? "Using the app you entered when signing in"
+              : "No app configured: you'll be asked when you sign in";
+    }
+  }
+  /** The `customApps` the form describes; null (and a message in the form) if a field is missing. */
+  function readApps() {
+    let ok = true;
+    for (const f of FORGES) {
+      const err = ownError(f);
+      err.hidden = true;
+      if (!ownBox(f).checked) continue;
+      const missing = !ownId(f).value.trim() ? `Enter the ${f.auth.idLabel}` : f.auth.appSlugKey && !ownSlug(f).value.trim() ? "Enter the app's URL name: without it there is no Repository access link" : null;
+      if (missing) {
+        err.textContent = missing;
+        err.hidden = false;
+        ok = false;
+      }
+    }
+    return ok
+      ? buildCustomApps(FORGES.map((f) => ({ forge: f.id, on: ownBox(f).checked, clientId: ownId(f).value, slug: ownSlug(f)?.value })))
+      : null;
+  }
+  // A missing field keeps the dialog open, with the message beside it.
+  dlg.addEventListener("submit", (e) => {
+    if (e.submitter?.value === "save" && !readApps()) {
+      e.preventDefault();
+      dlg.querySelector(".own-app-fields:not([hidden]) .error-text:not([hidden])")?.scrollIntoView?.({ block: "center" });
+    }
+  });
+
   dlg.addEventListener("close", async () => {
     if (dlg.returnValue !== "save") return;
     await checkKicad(); // a path typed and saved straight away
@@ -176,8 +253,26 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     if (kicad === undefined) toast("KiCad wasn't linked: that path isn't a KiCad installation", true);
     const { modelBase, kicad: oldKicad, ...rest } = settings(); // modelBase: replaced by modelSources
     const linked = kicad === undefined ? oldKicad : kicad;
-    saveSettings({ ...rest, ...(linked && { kicad: linked }), schDark: $("#set-sch-dark").checked, modelSources: sources, loadModels: $("#set-load-models").checked, checkUpdates: $("#set-check-updates").checked });
+    const customApps = readApps() ?? settings().customApps ?? {};
+    for (const f of FORGES) {
+      const id = customApps[f.id]?.clientId;
+      if (id && clientIdLooksOdd(f.id, id)) toast(`That doesn't look like a ${f.name} ${f.auth.idLabel}: saved anyway, check it if sign-in fails`, true);
+    }
+    saveSettings({ ...rest, ...(linked && { kicad: linked }), customApps, schDark: $("#set-sch-dark").checked, modelSources: sources, loadModels: $("#set-load-models").checked, checkUpdates: $("#set-check-updates").checked });
     window.dispatchEvent(new Event("kivi:settings"));
+    // A token belongs to the app that issued it: another app means signing in again.
+    let signedOut = false;
+    for (const f of FORGES) {
+      try {
+        if (await dropStaleAccount(f)) {
+          signedOut = true;
+          toast(`Signed out of ${f.name}: sign in again to use your app`);
+        }
+      } catch (e) {
+        toast(`Couldn't check the sign-in app: ${e.message ?? e}`, true);
+      }
+    }
+    if (signedOut) onAccountChange();
   });
 
   // Settings → updates: the switch, which release feed this build follows, Check now.
@@ -210,6 +305,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     $("#set-model-sources").value = (s.modelSources ?? [s.modelBase ?? DEFAULT_MODEL_BASE]).join("\n");
     $("#set-load-models").checked = s.loadModels !== false;
     showUpdates(s);
+    showApps().catch((e) => toast(`Couldn't read the sign-in app: ${e.message ?? e}`, true));
     kicad = s.kicad ?? null;
     kicadBox.value = kicad?.program ?? "";
     showKicad(describeKicad(kicad));

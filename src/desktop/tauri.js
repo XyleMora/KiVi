@@ -4,7 +4,7 @@
 
 import { settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { FORGES, forge } from "../forge/index.js";
-import { mustSignOut, normaliseSlug, pickApp, privateStepNeeded } from "./signin-app.js";
+import { mustSignOut, normaliseSlug, notFoundCase, pickApp, privateStepNeeded } from "./signin-app.js";
 
 const T = window.__TAURI__;
 export const isDesktop = !!T;
@@ -572,3 +572,62 @@ async function offerInstall(f, dlg, step, go, token) {
 
 /** Ask the header to open Settings, scrolled to a section (account.js owns the dialog). */
 export const openSettingsAt = (section) => window.dispatchEvent(new CustomEvent("kivi:open-settings", { detail: { section } }));
+
+/**
+ * The explanation for a repository the forge answered 404 for ("add" in Remote
+ * project…, "link" in Link to remote…): a typo, or private and out of reach of
+ * the app signed in with. GitHub only reaches repositories the App is
+ * installed on, so the message says which way out fits: repository access,
+ * your own app (the built-in one is private), or, for a repository someone
+ * else owns, asking its owner to install your app. Returns HTML (`nwo` escaped).
+ * @param {import("../forge/index.js").Forge} f
+ * @param {string} nwo  "owner/repo" as typed
+ * @param {"add"|"link"} verb
+ */
+export async function notFoundHtml(f, nwo, verb) {
+  const name = escapeHtml(nwo);
+  const lead = `<code>${name}</code> isn't on ${escapeHtml(f.name)}`;
+  const token = tokenFor(f);
+  if (!token) return `${lead}, or it's private: sign in to ${escapeHtml(f.name)} to ${verb} it`;
+  if (!f.auth.appSlugKey) return `${lead}, or this account can't see it`; // no install concept (GitLab)
+  const app = await signInApp(f);
+  const isPublic = app.source === "built" && app.slug && f.appIsPublic ? await f.appIsPublic(app.slug) : null;
+  let login = null;
+  try {
+    login = (await f.user(token)).login;
+  } catch {
+    // unknown: treated as the user's own repository
+  }
+  const owner = nwo.split("/")[0];
+  const kind = notFoundCase({ signedIn: true, login, owner, source: app.source, isPublic });
+  const url = app.slug ? f.web.appInstall(app.slug) : null;
+  const ownApp = `<a href="#" data-open-settings>Use your own app</a>`;
+  if (kind === "own-private-builtin") return `${lead}, or it's private: KiVi's built-in app can't reach your private repositories. ${ownApp}`;
+  if (kind === "shared-private-builtin") return `${lead}, or it's private. ${escapeHtml(owner)} would have to install an app on it, and KiVi's built-in app is private so nobody but its owner can. ${ownApp}`;
+  const access = url ? `If it's private, add it to KiVi's <a href="${escapeHtml(url)}">repository access</a>, then try again` : `If it's private, add it to your app's repository access, then try again`;
+  if (kind === "shared") {
+    return `${lead}, or KiVi can't see it. If <code>${escapeHtml(owner)}</code> shared it with you, its owner has to install your app on it (only they can): ${
+      url ? `<button type="button" class="btn small" data-copy-install="${escapeHtml(url)}" data-owner="${escapeHtml(owner)}">Copy install link for the owner</button>` : "set your app's URL name in Settings → Sign-in app to get a link"
+    }`;
+  }
+  return `${lead}, or KiVi can't see it. ${access}`;
+}
+
+/** Fill `el` with notFoundHtml and make its links work (copy link, open Settings). */
+export async function showNotFound(el, f, nwo, verb) {
+  el.innerHTML = await notFoundHtml(f, nwo, verb);
+  el.querySelector("[data-open-settings]")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openSettingsAt("signin-app");
+  });
+  const copy = el.querySelector("[data-copy-install]");
+  copy?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(copy.dataset.copyInstall);
+      toast(`Install link copied: send it to ${copy.dataset.owner}; it only works if your app can be installed on other accounts (see Your own sign-in app)`);
+    } catch (e) {
+      toast(`Couldn't copy the link: ${e.message ?? e}`, true);
+    }
+  });
+  el.hidden = false;
+}

@@ -4,11 +4,11 @@
 // by key: see repoKey in ../forge/index.js).
 // It replaced the address bar the pages used to have.
 
-import { escapeHtml, settings, saveSettings, signedInForge, tokenFor } from "../app/ui.js";
+import { escapeHtml, settings, saveSettings, signedInForge } from "../app/ui.js";
 import { FORGES, forge, forgeNames, parseRepoInput, repoKey } from "../forge/index.js";
 import { dialog } from "./git.js";
 import { ICONS } from "./icons.js";
-import { ensureFreshToken } from "./tauri.js";
+import { ensureFreshToken, showNotFound } from "./tauri.js";
 
 /**
  * Turn `el` (a <details class="menu"> holding the "+" summary) into the add menu.
@@ -110,8 +110,8 @@ export function addRemoteProject({ inGallery, hasProjects }) {
         resolve(key);
       } catch (err) {
         // Not found: a typo, or private and not visible to this sign-in (or signed out).
-        const why = tokenFor(host) ? "or this account can't see it" : `or it's private: sign in to ${host.name} to add it`;
-        fail(err.status === 404 ? `${gh.owner}/${gh.repo} isn't on ${host.name}, ${why}` : String(err.message ?? err));
+        if (err.status === 404) await showNotFound(error, host, `${gh.owner}/${gh.repo}`, "add").catch((e) => fail(String(e.message ?? e)));
+        else fail(String(err.message ?? err));
       } finally {
         add.disabled = false;
       }

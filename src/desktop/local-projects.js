@@ -9,11 +9,11 @@
 // that is a clone of a repository already in the gallery isn't added: it is
 // linked to that repository's card instead (settings.localCopies, git.js).
 
-import { escapeHtml, settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
+import { escapeHtml, settings, saveSettings, signedInForge, toast } from "../app/ui.js";
 import { FORGES, forge, parseRepoInput, remoteOf, repoKey, splitNwo } from "../forge/index.js";
 import { findProjects } from "../project.js";
 import { dialog, localCopy, setLocalCopy } from "./git.js";
-import { ensureFreshToken, invoke, pickFolder } from "./tauri.js";
+import { ensureFreshToken, invoke, pickFolder, showNotFound } from "./tauri.js";
 
 const folders = () => settings().localProjects ?? [];
 const sameFolder = (a, b) => a.replace(/[\\/]+$/, "") === b.replace(/[\\/]+$/, "");
@@ -184,8 +184,8 @@ export function linkLocalProject(p, inGallery) {
         } else toast(`Linked ${p.folder} to ${r.nwo} on ${host.name}`);
         resolve(true);
       } catch (err) {
-        const why = tokenFor(host) ? "or this account can't see it" : `or it's private: sign in to ${host.name} to link it`;
-        fail(err.status === 404 ? `${gh.owner}/${gh.repo} isn't on ${host.name}, ${why}` : String(err.message ?? err));
+        if (err.status === 404) await showNotFound(error, host, `${gh.owner}/${gh.repo}`, "link").catch((e) => fail(String(e.message ?? e)));
+        else fail(String(err.message ?? err));
       }
     });
     dlg.addEventListener("close", () => dlg.returnValue !== "linked" && resolve(false));

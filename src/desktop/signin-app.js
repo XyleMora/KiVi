@@ -7,8 +7,10 @@
  * @param {string} text
  */
 export function normaliseSlug(text) {
-  const slug = String(text ?? "").trim().replace(/^.*\/apps\//, "").replace(/\/.*$/, "");
-  return /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(slug) ? slug : ""; // not "." or ".." or anything with odd characters
+  let t = String(text ?? "").trim().replace(/[?#].*$/, "");
+  if (t.includes("/apps/")) t = t.replace(/^.*\/apps\//, "").replace(/\/.*$/, "");
+  t = t.toLowerCase(); // GitHub's URL names are lower case
+  return /^[a-z0-9][a-z0-9-]*$/.test(t) ? t : ""; // a bare name only: no other address, "." or ".."
 }
 
 /**

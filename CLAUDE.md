@@ -228,7 +228,8 @@ README doesn't: conventions, environment and pitfalls.
   slug always comes from the same source as the client ID. A token belongs to
   its app, so `dropStaleAccount(f)` signs out of a forge when the account's
   `auth.clientId` differs from the one in use (after Save, and at page load
-  before the first refresh; accounts with `auth: null` stay). A custom app
+  before the first refresh; accounts without a recorded app stay: `auth: null`
+  ones are already dropped by the pasted-token cleanup). A custom app
   that GitHub doesn't know is never deleted (unlike an entered one).
   `forge.appIsPublic(slug)` (no token; cached in sessionStorage only when
   GitHub answered) drives the sign-in dialog's `private` step: built-in app,

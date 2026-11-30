@@ -18,6 +18,9 @@ check("slug: no scheme", normaliseSlug("github.com/apps/my-kivi"), "my-kivi");
 check("slug: install page", normaliseSlug("https://github.com/apps/my-kivi/installations/new"), "my-kivi");
 check("slug: trimmed", normaliseSlug("  my-kivi \n"), "my-kivi");
 check("slug: dots and odd characters are not names", [normaliseSlug("."), normaliseSlug(".."), normaliseSlug("a b"), normaliseSlug("-x")], ["", "", "", ""]);
+check("slug: query and fragment dropped", [normaliseSlug("https://github.com/apps/my-kivi?tab=x"), normaliseSlug("github.com/apps/my-kivi#x")], ["my-kivi", "my-kivi"]);
+check("slug: other addresses and an empty /apps/ are not names", [normaliseSlug("https://github.com/my-kivi"), normaliseSlug("https://github.com/apps/")], ["", ""]);
+check("slug: lower-cased", normaliseSlug("My-Kivi"), "my-kivi");
 check("slug: empty and missing", [normaliseSlug(""), normaliseSlug(undefined), normaliseSlug(null)], ["", "", ""]);
 
 // pickApp: custom → built → entered, slug from the same source.

@@ -9,7 +9,7 @@ import { localGitApi, mountGitMenu } from "./git.js";
 if (isDesktop) {
   document.body.classList.add("desktop");
   routeExternalLinks();
-  ensureFreshTokens(); // and keeps refreshing it while the page is open
+  const tokens = ensureFreshTokens(); // and keeps refreshing it while the page is open
 
   // The brand goes back to the home page (projects and pull requests).
   const brand = $(".brand");
@@ -17,7 +17,9 @@ if (isDesktop) {
 
   // Home icons and the account menu, as on the home page. Signing in or out reloads
   // the page, which restores the view from the URL with the new access.
-  initHeader().renderAccount();
+  const header = initHeader();
+  header.renderAccount();
+  tokens.then(() => header.renderAccount()); // an account signed out at load (its app changed) leaves the menu too
 
   if (window.kivi) setUpViewer(); // the viewer (index.html)
   // The diff page compares a local git copy with main (diff.html#local=…) through these.

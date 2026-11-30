@@ -16,7 +16,7 @@
 import { $, escapeHtml, settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { parseModelSource } from "../sources.js";
 import { FORGES, forge } from "../forge/index.js";
-import { buildCustomApps, clientIdLooksOdd } from "./signin-app.js";
+import { buildCustomApps, clientIdLooksOdd, normaliseSlug } from "./signin-app.js";
 import { ICONS } from "./icons.js";
 import { checkNow, initUpdates, openUpdateDialog, updateState } from "./updates.js";
 import { appInstallUrl, chooseForge, dropStaleAccount, inspectKicad, OPEN_SETTINGS_HINT, pickFolder, signInApp, signInTo, signOut as signOutOf } from "./tauri.js";
@@ -75,7 +75,7 @@ const SETTINGS_HTML = `
     <button type="button" class="btn small" id="set-update-now">Check now</button>
   </div>
   <div class="row end gap">
-    <button value="cancel" class="btn">Cancel</button>
+    <button type="button" class="btn" id="set-cancel">Cancel</button>
     <button value="save" class="btn primary">Save</button>
   </div>
 </form>`;
@@ -192,6 +192,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     }
   });
 
+  $("#set-cancel").addEventListener("click", () => dlg.close("cancel")); // Save is the form's default button: Enter in a field saves
   // Settings → Sign-in app: the user's own app per forge (settings.customApps).
   const ownBox = (f) => $(`#set-own-app-${f.id}`);
   const ownId = (f) => $(`#set-own-app-${f.id}-id`);
@@ -225,7 +226,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
       const err = ownError(f);
       err.hidden = true;
       if (!ownBox(f).checked) continue;
-      const missing = !ownId(f).value.trim() ? `Enter the ${f.auth.idLabel}` : f.auth.appSlugKey && !ownSlug(f).value.trim() ? "Enter the app's URL name: without it there is no Repository access link" : null;
+      const missing = !ownId(f).value.trim() ? `Enter the ${f.auth.idLabel}` : f.auth.appSlugKey && !normaliseSlug(ownSlug(f).value) ? "Enter the app's URL name, as in github.com/apps/<name> (without it there is no Repository access link)" : null;
       if (missing) {
         err.textContent = missing;
         err.hidden = false;
@@ -257,7 +258,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     const customApps = readApps() ?? settings().customApps ?? {};
     for (const f of FORGES) {
       const id = customApps[f.id]?.clientId;
-      if (id && clientIdLooksOdd(f.id, id)) toast(`That doesn't look like a ${f.name} ${f.auth.idLabel}: saved anyway, check it if sign-in fails`, true);
+      if (id && id !== settings().customApps?.[f.id]?.clientId && clientIdLooksOdd(f.id, id)) toast(`That doesn't look like a ${f.name} ${f.auth.idLabel}: saved anyway, check it if sign-in fails`, true);
     }
     saveSettings({ ...rest, ...(linked && { kicad: linked }), customApps, schDark: $("#set-sch-dark").checked, modelSources: sources, loadModels: $("#set-load-models").checked, checkUpdates: $("#set-check-updates").checked });
     window.dispatchEvent(new Event("kivi:settings"));
@@ -305,11 +306,13 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     target?.focus({ preventScroll: true });
   };
 
+  let opening = false;
   async function openSettings(section = null) {
-    if (dlg.open) {
+    if (dlg.open || opening) {
       scrollToSection(section);
       return;
     }
+    opening = true;
     const { DEFAULT_MODEL_BASE } = await import("../pcb/board3d.js"); // three.js: only when needed
     const s = settings();
     $("#set-sch-dark").checked = s.schDark === true;
@@ -320,6 +323,8 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     kicad = s.kicad ?? null;
     kicadBox.value = kicad?.program ?? "";
     showKicad(describeKicad(kicad));
+    dlg.returnValue = ""; // Escape keeps the last one: it must not count as Save
+    opening = false;
     dlg.showModal();
     scrollToSection(section);
     // KiCad's own paths may have changed since it was linked (Preferences → Configure Paths).

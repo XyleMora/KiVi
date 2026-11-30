@@ -288,7 +288,7 @@ const refreshTimers = new Map();
  * Sign out of `f` when its saved account was signed in through another app
  * than the one in use now: a token belongs to the app that issued it, so after
  * the user picks their own app (or two builds sharing settings use different
- * ones) it would only be rejected. Resolves true when it signed out.
+ * ones) it would no longer match the app KiVi signs in and shows access for. Resolves true when it signed out.
  * @param {import("../forge/index.js").Forge} f
  */
 export async function dropStaleAccount(f) {

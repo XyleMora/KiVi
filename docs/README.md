@@ -414,7 +414,7 @@ paste its Application ID (created as in GitLab above: **Confidential**
 unticked, scopes **api** and **write_repository**).
 
 To go back to KiVi's built-in app, untick the box and Save (you're signed out
-once more). KiVi doesn't ask for a token anywhere: signing in is still the
+once more if the build has a built-in app). KiVi doesn't ask for a token anywhere: signing in is still the
 only way to give access.
 
 #### Repositories shared with you

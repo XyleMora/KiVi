@@ -4,6 +4,7 @@
 
 import { settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { FORGES, forge } from "../forge/index.js";
+import { normaliseSlug, pickApp } from "./signin-app.js";
 
 const T = window.__TAURI__;
 export const isDesktop = !!T;
@@ -219,15 +220,26 @@ function built(f) {
   return buildConfig.then((c) => c?.[f.id] ?? {});
 }
 
-/** The OAuth app's client ID: built in, else the one the user entered. */
-async function clientIdOf(f) {
-  return (await built(f)).clientId ?? settings()[f.auth.clientIdKey] ?? "";
+/**
+ * The sign-in app this build uses for `f`: the user's own (Settings → Sign-in
+ * app), else the one built in, else the one entered when the build had none.
+ * The slug comes from the same source as the client ID (see pickApp).
+ * @param {import("../forge/index.js").Forge} f
+ * @returns {Promise<{clientId: string, slug: string|null, source: "custom"|"built"|"entered"|null}>}
+ */
+export async function signInApp(f) {
+  const s = settings();
+  return pickApp({
+    custom: s.customApps?.[f.id],
+    built: await built(f),
+    entered: { clientId: s[f.auth.clientIdKey], slug: f.auth.appSlugKey ? s[f.auth.appSlugKey] : null },
+  });
 }
 
 /** The GitHub App's install / repository access page, or null if its URL name isn't known. */
 export async function appInstallUrl(f = forge()) {
   if (!f.auth.appSlugKey || !f.web.appInstall) return null;
-  const slug = (await built(f)).appSlug ?? settings()[f.auth.appSlugKey];
+  const { slug } = await signInApp(f);
   return slug ? f.web.appInstall(slug) : null;
 }
 
@@ -430,7 +442,8 @@ export async function signInTo(f) {
     for (const el of dlg.querySelectorAll("[data-step]")) el.hidden = el.dataset.step !== name;
   };
   const go = dlg.querySelector("#signin-go");
-  let clientId = await clientIdOf(f);
+  const app = await signInApp(f);
+  let clientId = app.clientId;
   let cancelled = false;
   dlg.addEventListener("close", () => (cancelled = true), { once: true });
   dlg.showModal();
@@ -442,7 +455,7 @@ export async function signInTo(f) {
       dlg.addEventListener("close", () => resolve(""), { once: true });
     });
     if (!clientId || cancelled) return null;
-    const slug = dlg.querySelector("#signin-slug")?.value.trim().replace(/^.*\/apps\//, "").replace(/\/.*$/, "");
+    const slug = normaliseSlug(dlg.querySelector("#signin-slug")?.value);
     saveSettings({ ...settings(), [f.auth.clientIdKey]: clientId, ...(slug && { [f.auth.appSlugKey]: slug }) });
   }
 
@@ -450,6 +463,8 @@ export async function signInTo(f) {
     const code = await oauth(f.auth.deviceUrl, { client_id: clientId, ...(f.auth.scope && { scope: f.auth.scope }) });
     if (code.error) {
       if (f.auth.unknownClient(code)) {
+        // The user's own app stays for them to fix in Settings; an entered one is forgotten so the dialog asks again.
+        if (app.source === "custom") throw new Error(`${f.name} doesn't know the ${f.auth.idLabel} "${clientId}"; check it in Settings → Sign-in app`);
         // Wrong ID: forget it so the dialog asks again next time.
         const { [f.auth.clientIdKey]: _id, ...rest } = settings();
         if (f.auth.appSlugKey) delete rest[f.auth.appSlugKey];

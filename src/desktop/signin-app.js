@@ -7,7 +7,8 @@
  * @param {string} text
  */
 export function normaliseSlug(text) {
-  return String(text ?? "").trim().replace(/^.*\/apps\//, "").replace(/\/.*$/, "");
+  const slug = String(text ?? "").trim().replace(/^.*\/apps\//, "").replace(/\/.*$/, "");
+  return /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(slug) ? slug : ""; // not "." or ".." or anything with odd characters
 }
 
 /**

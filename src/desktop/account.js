@@ -19,7 +19,7 @@ import { FORGES, forge } from "../forge/index.js";
 import { buildCustomApps, clientIdLooksOdd } from "./signin-app.js";
 import { ICONS } from "./icons.js";
 import { checkNow, initUpdates, openUpdateDialog, updateState } from "./updates.js";
-import { appInstallUrl, chooseForge, dropStaleAccount, inspectKicad, pickFolder, signInApp, signInTo, signOut as signOutOf } from "./tauri.js";
+import { appInstallUrl, chooseForge, dropStaleAccount, inspectKicad, OPEN_SETTINGS_HINT, pickFolder, signInApp, signInTo, signOut as signOutOf } from "./tauri.js";
 
 // Where KiCad usually is, as the path box's example and the folder picker's start.
 const KICAD_HINT = /Windows/.test(navigator.userAgent)
@@ -340,7 +340,10 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     f = typeof f === "string" ? forge(f) : f ?? (await chooseForge());
     if (!f) return;
     try {
-      if (await signInTo(f)) onAccountChange();
+      if (await signInTo(f)) {
+        onAccountChange();
+        openHintedSettings(); // pages that don't reload; the others find the hint at start-up
+      }
     } catch (e) {
       toast(`${f.name} sign-in failed: ${e.message ?? e}`, true);
     }
@@ -407,6 +410,19 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
       });
     }
   }
+
+  /** Open Settings at the section a dialog asked for before the page changed (see OPEN_SETTINGS_HINT). */
+  function openHintedSettings() {
+    let section = null;
+    try {
+      section = sessionStorage.getItem(OPEN_SETTINGS_HINT);
+      sessionStorage.removeItem(OPEN_SETTINGS_HINT);
+    } catch {
+      // storage unavailable
+    }
+    if (section) openSettings(section).catch((err) => toast(`Couldn't open Settings: ${err.message ?? err}`, true));
+  }
+  openHintedSettings();
 
   initUpdates(() => renderAccount());
   window.addEventListener("kivi:signin", (e) => signIn(e.detail?.forge ?? null));

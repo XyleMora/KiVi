@@ -282,6 +282,8 @@ if (isDesktop) {
   for (const [id, acc] of Object.entries(s.accounts ?? {})) if (acc?.token && acc.auth?.token !== acc.token) saveSettings(withAccount(settings(), id, null));
 }
 
+const refreshTimers = new Map();
+
 /**
  * Sign out of `f` when its saved account was signed in through another app
  * than the one in use now: a token belongs to the app that issued it, so after
@@ -310,7 +312,6 @@ const staleCheck = isDesktop
   : Promise.resolve();
 
 const refreshing = new Map(); // forge id → Promise<token>
-const refreshTimers = new Map();
 const MARGIN = 10 * 60 * 1000; // refresh this long before expiry
 
 /**
@@ -350,6 +351,8 @@ async function refreshIfNeeded(f) {
   try {
     const res = await oauth(f.auth.tokenUrl, { client_id: auth.clientId, refresh_token: auth.refreshToken, grant_type: "refresh_token" });
     if (res.access_token) {
+      // The user may have signed out or switched app while this was in flight: don't bring the old account back.
+      if (settings().accounts?.[f.id]?.auth?.token !== auth.token) return tokenFor(f);
       saveSettings(withAccount(settings(), f.id, account(res, auth.clientId)));
       return res.access_token;
     }
@@ -551,15 +554,20 @@ async function offerInstall(f, dlg, step, go, token) {
   const app = await signInApp(f);
   const url = await appInstallUrl(f);
   if (!url || (await f.hasAppInstallation(token)) !== false) return; // installed, or the forge can't tell
-  const isPublic = app.slug && f.appIsPublic ? await f.appIsPublic(app.slug) : null;
+  const isPublic = app.source === "built" && app.slug && f.appIsPublic ? await f.appIsPublic(app.slug) : null;
   const done = new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
   dlg.querySelector('button[value="cancel"]').textContent = "Done";
   if (privateStepNeeded({ installed: false, source: app.source, isPublic })) {
     step("private");
     go.textContent = "Set up my own app…";
     go.onclick = () => {
+      // The page may reload once this dialog is done (sign-in changed the account): the hint outlives that.
+      try {
+        sessionStorage.setItem(OPEN_SETTINGS_HINT, "signin-app");
+      } catch {
+        // no hint: the user opens Settings themselves
+      }
       dlg.close();
-      openSettingsAt("signin-app");
     };
     dlg.querySelector("#signin-install-anyway").onclick = () => T.opener.openUrl(url);
   } else {
@@ -569,6 +577,9 @@ async function offerInstall(f, dlg, step, go, token) {
   }
   await done;
 }
+
+/** sessionStorage key: Settings section to open once the page has settled (see account.js). */
+export const OPEN_SETTINGS_HINT = "kivi.openSettings";
 
 /** Ask the header to open Settings, scrolled to a section (account.js owns the dialog). */
 export const openSettingsAt = (section) => window.dispatchEvent(new CustomEvent("kivi:open-settings", { detail: { section } }));
@@ -606,9 +617,9 @@ export async function notFoundHtml(f, nwo, verb) {
   if (kind === "shared-private-builtin") return `${lead}, or it's private. ${escapeHtml(owner)} would have to install an app on it, and KiVi's built-in app is private so nobody but its owner can. ${ownApp}`;
   const access = url ? `If it's private, add it to KiVi's <a href="${escapeHtml(url)}">repository access</a>, then try again` : `If it's private, add it to your app's repository access, then try again`;
   if (kind === "shared") {
-    return `${lead}, or KiVi can't see it. If <code>${escapeHtml(owner)}</code> shared it with you, its owner has to install your app on it (only they can): ${
+    return `${lead}, or KiVi can't see it. If <code>${escapeHtml(owner)}</code> shared it with you, only its owner (for an organisation: an owner of it) can install your app on it: ${
       url ? `<button type="button" class="btn small" data-copy-install="${escapeHtml(url)}" data-owner="${escapeHtml(owner)}">Copy install link for the owner</button>` : "set your app's URL name in Settings → Sign-in app to get a link"
-    }`;
+    }. If you can administer it yourself, ${url ? `add it to your app's <a href="${escapeHtml(url)}">repository access</a>` : "add it to your app's repository access"}.`;
   }
   return `${lead}, or KiVi can't see it. ${access}`;
 }

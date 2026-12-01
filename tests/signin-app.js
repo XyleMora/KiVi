@@ -68,7 +68,7 @@ check("not found: someone else's, private built-in app", nf({ owner: "bob", sour
 check("not found: login unknown counts as own", nf({ login: null, owner: "bob" }), "own");
 
 // clientIdLooksOdd: a warning only.
-check("github id ok", clientIdLooksOdd("github", "Iv23liJya5iBKP7blH81"), false);
+check("github id ok", clientIdLooksOdd("github", "Iv23liEXAMPLE0000000"), false);
 check("github old id ok", clientIdLooksOdd("github", "Iv1.8a61f9b3a7aba766"), false);
 check("github id odd", clientIdLooksOdd("github", "12345"), true);
 check("gitlab id ok", clientIdLooksOdd("gitlab", "a".repeat(64)), false);

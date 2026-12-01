@@ -462,6 +462,7 @@ your app can't see it until someone with that right installs it. Three ways:
 - **A private repository isn't found** in Remote project… or Link to remote…:
   your app isn't installed on it. Add it under **Repository access**; if
   someone else owns it, see *Repositories shared with you*.
+- **Settings says the app is private** (*installable only by its owner*): GitHub shows "page not found" for its install link to any other account. Make the app public (*Any account*) in its settings, or choose an app owned by that account or its organisation before adding it.
 - **"GitHub doesn't know the Client ID"**: check the *Client ID* (not the App
   ID) in Settings → Sign-in app.
 - **"Enable Device Flow"** error: tick it in the app's settings on github.com.

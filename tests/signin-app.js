@@ -2,7 +2,7 @@
 // explanation a missing repository gets (gjs, no network).
 //   gjs -m tests/signin-app.js
 
-import { buildCustomApps, clientIdLooksOdd, mustSignOut, normaliseSlug, notFoundCase, pickApp, privateStepNeeded } from "../src/desktop/signin-app.js";
+import { buildCustomApps, clientIdLooksOdd, mustSignOut, normaliseSlug, notFoundCase, pickApp, privateAppNote, privateStepNeeded } from "../src/desktop/signin-app.js";
 
 let failures = 0;
 const check = (name, got, want) => {
@@ -86,6 +86,13 @@ check(
 );
 check("unticked forge dropped", buildCustomApps([{ forge: "github", on: false, clientId: "Iv23-mine", slug: "mine" }]), {});
 check("gitlab has no slug", buildCustomApps([{ forge: "gitlab", on: true, clientId: "x" }]), { gitlab: { clientId: "x" } });
+
+// privateAppNote
+check("private note: nothing for a public app", privateAppNote({ source: "custom", isPublic: true }), "");
+check("private note: nothing when unknown (offline)", privateAppNote({ source: "custom", isPublic: null }), "");
+check("private note: nothing without an app", privateAppNote({ source: null, isPublic: false }), "");
+check("private note: built-in app", privateAppNote({ source: "built", isPublic: false }).startsWith("KiVi's built-in app is private"), true);
+check("private note: own app says who can install it and the way out", /only the account that owns it/.test(privateAppNote({ source: "custom", isPublic: false })) && /Any account/.test(privateAppNote({ source: "entered", isPublic: false })), true);
 
 if (failures) {
   print(`${failures} failed`);

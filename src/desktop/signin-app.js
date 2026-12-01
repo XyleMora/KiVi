@@ -88,3 +88,16 @@ export function buildCustomApps(rows) {
   }
   return out;
 }
+
+/**
+ * The note under Settings → Sign-in app about an app GitHub says is private (its
+ * public page is a 404): only the account that owns it can install it.
+ * @param {{source: string|null, isPublic: boolean|null}} a
+ * @returns {string}  "" when there's nothing to say (public, unknown, or no app)
+ */
+export function privateAppNote({ source, isPublic }) {
+  if (isPublic !== false) return "";
+  if (source === "built") return "KiVi's built-in app is private: only its owner can give it access to private repositories. Use your own app to reach yours.";
+  if (source === "custom" || source === "entered") return "GitHub says this app is private (or its URL name is wrong): only the account that owns it can install it, so for any other account GitHub shows “page not found”. To use it with other accounts, make it public (Any account) in its settings.";
+  return "";
+}

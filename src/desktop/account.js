@@ -16,7 +16,7 @@
 import { $, escapeHtml, settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { parseModelSource } from "../sources.js";
 import { FORGES, forge } from "../forge/index.js";
-import { buildCustomApps, clientIdLooksOdd, normaliseSlug } from "./signin-app.js";
+import { buildCustomApps, clientIdLooksOdd, normaliseSlug, privateAppNote } from "./signin-app.js";
 import { ICONS } from "./icons.js";
 import { checkNow, initUpdates, openUpdateDialog, updateState } from "./updates.js";
 import { appInstallUrl, chooseForge, dropStaleAccount, inspectKicad, OPEN_SETTINGS_HINT, pickFolder, signInApp, signInTo, signOut as signOutOf } from "./tauri.js";
@@ -217,6 +217,12 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
             : app.source === "entered"
               ? "Using the app you entered when signing in"
               : "No app configured: you'll be asked when you sign in";
+      // Whether other accounts could install this app: asked after the status shows, so Settings opens at once.
+      if (app.slug && f.appIsPublic) {
+        const isPublic = await f.appIsPublic(app.slug);
+        const note = privateAppNote({ source: app.source, isPublic });
+        if (note) $(`#set-own-app-${f.id}-status`).textContent += `. ${note}`;
+      }
     }
   }
   /** The `customApps` the form describes; null (and a message in the form) if a field is missing. */

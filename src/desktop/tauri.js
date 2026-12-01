@@ -561,12 +561,7 @@ async function offerInstall(f, dlg, step, go, token) {
     step("private");
     go.textContent = "Set up my own app…";
     go.onclick = () => {
-      // The page may reload once this dialog is done (sign-in changed the account): the hint outlives that.
-      try {
-        sessionStorage.setItem(OPEN_SETTINGS_HINT, "signin-app");
-      } catch {
-        // no hint: the user opens Settings themselves
-      }
+      hintOpenSettings("signin-app"); // the page may reload once this dialog is done: the hint outlives that
       dlg.close();
     };
     dlg.querySelector("#signin-install-anyway").onclick = () => T.opener.openUrl(url);
@@ -580,6 +575,15 @@ async function offerInstall(f, dlg, step, go, token) {
 
 /** sessionStorage key: Settings section to open once the page has settled (see account.js). */
 export const OPEN_SETTINGS_HINT = "kivi.openSettings";
+
+/** Remember to open Settings at `section` once the page has settled, even across a reload (account.js reads it). */
+export function hintOpenSettings(section) {
+  try {
+    sessionStorage.setItem(OPEN_SETTINGS_HINT, section);
+  } catch {
+    // no hint: the user opens Settings themselves
+  }
+}
 
 /** Ask the header to open Settings, scrolled to a section (account.js owns the dialog). */
 export const openSettingsAt = (section) => window.dispatchEvent(new CustomEvent("kivi:open-settings", { detail: { section } }));

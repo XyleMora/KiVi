@@ -50,8 +50,11 @@ export function mustSignOut(account, effectiveClientId) {
  * @param {{installed: boolean|null, source: string|null, isPublic: boolean|null}} s
  */
 export function privateStepNeeded({ installed, source, isPublic }) {
-  return installed === false && source === "built" && isPublic === false;
+  return installed === false && isPrivateBuiltin({ source, isPublic });
 }
+
+/** KiVi's built-in app, and GitHub says it's private (so nobody but its owner can install it). */
+export const isPrivateBuiltin = ({ source, isPublic }) => source === "built" && isPublic === false;
 
 /**
  * Why a repository wasn't found, for the message that explains what to do.
@@ -60,7 +63,7 @@ export function privateStepNeeded({ installed, source, isPublic }) {
  */
 export function notFoundCase({ signedIn, login, owner, source, isPublic }) {
   if (!signedIn) return "signed-out";
-  const privateBuiltin = source === "built" && isPublic === false;
+  const privateBuiltin = isPrivateBuiltin({ source, isPublic });
   const shared = !!login && !!owner && owner.toLowerCase() !== login.toLowerCase();
   if (shared) return privateBuiltin ? "shared-private-builtin" : "shared";
   return privateBuiltin ? "own-private-builtin" : "own";

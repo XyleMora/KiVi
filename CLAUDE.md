@@ -218,9 +218,13 @@ README doesn't: conventions, environment and pitfalls.
   `KIVI_GITHUB_APP_SLUG=<url-name>`. Otherwise the dialog asks and stores
   `githubAppClientId` / `githubAppSlug` in settings (a new key on purpose: an
   old OAuth App `oauthClientId` is ignored, so the user is asked again).
-- **Your own sign-in app** (the user's choice; the official GitHub App is
-  private, so nobody else could install it, and making it public would let its
-  owner mint tokens for every installation): settings `customApps` =
+- The official GitHub App, `kivi-kicad-source-control-viewer`, is **public**
+  (the user made it so on 2026-12-05, issue #47: while private, nobody else
+  could install it, and release builds linked to `apps/kivi`, a 404, until the
+  `KIVI_GITHUB_APP_SLUG` variable was corrected the same day).
+- **Your own sign-in app** (the user's choice: for anyone who'd rather not
+  trust the official App's owner, who can mint tokens for every
+  installation, or whose organisation needs its own): settings `customApps` =
   `{forgeId: {clientId, slug?}}` (Settings → Sign-in app, account.js). The
   choice lives in `signInApp(f)` (tauri.js, decisions in the pure
   `src/desktop/signin-app.js`): custom → built-in → the one entered in the
@@ -233,7 +237,8 @@ README doesn't: conventions, environment and pitfalls.
   that GitHub doesn't know is never deleted (unlike an entered one).
   `forge.appIsPublic(slug)` (no token; cached in sessionStorage only when
   GitHub answered) drives the sign-in dialog's `private` step: built-in app,
-  not installed anywhere and private → explain and offer Settings (event
+  not installed anywhere and private (so not for the official builds now;
+  kept for forks with a private app) → explain and offer Settings (event
   `kivi:open-settings` with `{section: "signin-app"}`, handled in account.js)
   instead of the dead install page. `notFoundHtml`/`showNotFound` (tauri.js,
   cases in `notFoundCase`) word the 404 of Remote project… and Link to

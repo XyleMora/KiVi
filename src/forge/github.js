@@ -453,6 +453,39 @@ async function user(token) {
 
 const NOREPLY = "kivi@users.noreply.github.com";
 
+/**
+ * Whether a GitHub App can be installed by anyone: its public page answers 200,
+ * a private App's 404. Asked without a token (so none is ever sent to the App's
+ * name), cached per session when GitHub answered; null when it can't tell
+ * (offline, rate-limited, any other answer).
+ * @param {string} slug  the App's URL name
+ * @returns {Promise<boolean|null>}
+ */
+async function appIsPublic(slug) {
+  const key = `kivi.appPublic.${slug}`;
+  const store = typeof sessionStorage === "undefined" ? null : sessionStorage;
+  try {
+    const known = store?.getItem(key);
+    if (known === "1" || known === "0") return known === "1";
+  } catch {
+    // storage unavailable: ask
+  }
+  try {
+    const res = await fetch(`${API}/apps/${encodeURIComponent(slug)}`, { headers: { Accept: "application/vnd.github+json" } });
+    const answer = res.status === 200 ? true : res.status === 404 ? false : null;
+    if (answer !== null) {
+      try {
+        store?.setItem(key, answer ? "1" : "0");
+      } catch {
+        // not cached
+      }
+    }
+    return answer;
+  } catch {
+    return null;
+  }
+}
+
 /** The commit author when a copy has no git identity: the account, with its private e-mail. */
 async function gitAuthor(token) {
   if (!token) return { name: "KiVi user", email: NOREPLY };
@@ -830,6 +863,7 @@ export const github = {
   gitAuthor,
   avatar,
   hasAppInstallation,
+  appIsPublic,
 
   /**
    * Signing in: a GitHub App with device flow (src/desktop/tauri.js runs the

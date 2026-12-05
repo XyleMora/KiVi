@@ -4,6 +4,7 @@
 
 import { settings, saveSettings, signedInForge, toast, tokenFor } from "../app/ui.js";
 import { FORGES, forge } from "../forge/index.js";
+import { mustSignOut, normaliseSlug, notFoundCase, pickApp, privateStepNeeded } from "./signin-app.js";
 
 const T = window.__TAURI__;
 export const isDesktop = !!T;
@@ -219,15 +220,26 @@ function built(f) {
   return buildConfig.then((c) => c?.[f.id] ?? {});
 }
 
-/** The OAuth app's client ID: built in, else the one the user entered. */
-async function clientIdOf(f) {
-  return (await built(f)).clientId ?? settings()[f.auth.clientIdKey] ?? "";
+/**
+ * The sign-in app this build uses for `f`: the user's own (Settings → Sign-in
+ * app), else the one built in, else the one entered when the build had none.
+ * The slug comes from the same source as the client ID (see pickApp).
+ * @param {import("../forge/index.js").Forge} f
+ * @returns {Promise<{clientId: string, slug: string|null, source: "custom"|"built"|"entered"|null}>}
+ */
+export async function signInApp(f) {
+  const s = settings();
+  return pickApp({
+    custom: s.customApps?.[f.id],
+    built: await built(f),
+    entered: { clientId: s[f.auth.clientIdKey], slug: f.auth.appSlugKey ? s[f.auth.appSlugKey] : null },
+  });
 }
 
 /** The GitHub App's install / repository access page, or null if its URL name isn't known. */
 export async function appInstallUrl(f = forge()) {
   if (!f.auth.appSlugKey || !f.web.appInstall) return null;
-  const slug = (await built(f)).appSlug ?? settings()[f.auth.appSlugKey];
+  const { slug } = await signInApp(f);
   return slug ? f.web.appInstall(slug) : null;
 }
 
@@ -270,8 +282,36 @@ if (isDesktop) {
   for (const [id, acc] of Object.entries(s.accounts ?? {})) if (acc?.token && acc.auth?.token !== acc.token) saveSettings(withAccount(settings(), id, null));
 }
 
-const refreshing = new Map(); // forge id → Promise<token>
 const refreshTimers = new Map();
+
+/**
+ * Sign out of `f` when its saved account was signed in through another app
+ * than the one in use now: a token belongs to the app that issued it, so after
+ * the user picks their own app (or two builds sharing settings use different
+ * ones) it would no longer match the app KiVi signs in and shows access for. Resolves true when it signed out.
+ * @param {import("../forge/index.js").Forge} f
+ */
+export async function dropStaleAccount(f) {
+  const acc = settings().accounts?.[f.id];
+  if (!acc || !mustSignOut(acc, (await signInApp(f)).clientId)) return false;
+  clearTimeout(refreshTimers.get(f.id));
+  signOut(f);
+  return true;
+}
+
+// At page load, before the first refresh (ensureFreshToken waits for it).
+const staleCheck = isDesktop
+  ? Promise.all(
+      FORGES.map((f) =>
+        dropStaleAccount(f).then(
+          (gone) => gone && toast(`Signed out of ${f.name}: this build uses another sign-in app. Sign in again`),
+          (e) => console.warn("sign-in app check failed:", e),
+        ),
+      ),
+    )
+  : Promise.resolve();
+
+const refreshing = new Map(); // forge id → Promise<token>
 const MARGIN = 10 * 60 * 1000; // refresh this long before expiry
 
 /**
@@ -298,6 +338,7 @@ export function ensureFreshToken(f = forge()) {
 export const ensureFreshTokens = () => Promise.all(FORGES.map((f) => ensureFreshToken(f)));
 
 async function refreshIfNeeded(f) {
+  await staleCheck;
   const acc = settings().accounts?.[f.id];
   const auth = acc?.auth;
   if (!auth?.refreshToken || !auth.expires || auth.token !== acc.token) return acc?.token ?? null;
@@ -310,6 +351,8 @@ async function refreshIfNeeded(f) {
   try {
     const res = await oauth(f.auth.tokenUrl, { client_id: auth.clientId, refresh_token: auth.refreshToken, grant_type: "refresh_token" });
     if (res.access_token) {
+      // The user may have signed out or switched app while this was in flight: don't bring the old account back.
+      if (settings().accounts?.[f.id]?.auth?.token !== auth.token) return tokenFor(f);
       saveSettings(withAccount(settings(), f.id, account(res, auth.clientId)));
       return res.access_token;
     }
@@ -365,6 +408,12 @@ const signinHtml = (f) => `
     <p>Signed in. Now choose which repositories KiVi may read:</p>
     <p class="muted settings-hint">The app isn't installed on your account or any of your organisations yet, so only
       public repositories are visible. Install it on ${escapeHtml(f.name)}, pick the repositories, then close this dialog.</p>
+  </div>
+  <div data-step="private" hidden>
+    <p>Signed in. KiVi's built-in ${escapeHtml(f.auth.appName)} is private, so only its owner can install it: ${escapeHtml(f.name)} would show “page not found”.</p>
+    <p class="muted settings-hint">Public repositories work now. To read your private repositories, create your own
+      ${escapeHtml(f.auth.appName)} (it stays yours: nobody else gets access) and choose it in Settings → Sign-in app.</p>
+    <p class="muted settings-hint">The app's owner can <button type="button" id="signin-install-anyway" class="btn small">Install anyway</button></p>
   </div>
   <div class="row end gap">
     <button value="cancel" class="btn">Cancel</button>
@@ -430,7 +479,8 @@ export async function signInTo(f) {
     for (const el of dlg.querySelectorAll("[data-step]")) el.hidden = el.dataset.step !== name;
   };
   const go = dlg.querySelector("#signin-go");
-  let clientId = await clientIdOf(f);
+  const app = await signInApp(f);
+  let clientId = app.clientId;
   let cancelled = false;
   dlg.addEventListener("close", () => (cancelled = true), { once: true });
   dlg.showModal();
@@ -442,7 +492,7 @@ export async function signInTo(f) {
       dlg.addEventListener("close", () => resolve(""), { once: true });
     });
     if (!clientId || cancelled) return null;
-    const slug = dlg.querySelector("#signin-slug")?.value.trim().replace(/^.*\/apps\//, "").replace(/\/.*$/, "");
+    const slug = normaliseSlug(dlg.querySelector("#signin-slug")?.value);
     saveSettings({ ...settings(), [f.auth.clientIdKey]: clientId, ...(slug && { [f.auth.appSlugKey]: slug }) });
   }
 
@@ -450,6 +500,8 @@ export async function signInTo(f) {
     const code = await oauth(f.auth.deviceUrl, { client_id: clientId, ...(f.auth.scope && { scope: f.auth.scope }) });
     if (code.error) {
       if (f.auth.unknownClient(code)) {
+        // The user's own app stays for them to fix in Settings; an entered one is forgotten so the dialog asks again.
+        if (app.source === "custom") throw new Error(`${f.name} doesn't know the ${f.auth.idLabel} "${clientId}"; check it in Settings → Sign-in app`);
         // Wrong ID: forget it so the dialog asks again next time.
         const { [f.auth.clientIdKey]: _id, ...rest } = settings();
         if (f.auth.appSlugKey) delete rest[f.auth.appSlugKey];
@@ -492,14 +544,105 @@ export async function signInTo(f) {
   return null;
 }
 
-/** GitHub: if the App isn't installed anywhere the user can see, point them at the install page. */
+/**
+ * GitHub: if the App isn't installed anywhere the user can see, point them at
+ * the install page, or, when it's KiVi's private built-in App (which nobody
+ * but its owner can install), explain that and offer their own app.
+ */
 async function offerInstall(f, dlg, step, go, token) {
   if (!f.hasAppInstallation) return;
+  const app = await signInApp(f);
   const url = await appInstallUrl(f);
   if (!url || (await f.hasAppInstallation(token)) !== false) return; // installed, or the forge can't tell
-  step("install");
-  go.textContent = `Install on ${f.name}`;
-  go.onclick = () => T.opener.openUrl(url);
+  const isPublic = app.source === "built" && app.slug && f.appIsPublic ? await f.appIsPublic(app.slug) : null;
+  const done = new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
   dlg.querySelector('button[value="cancel"]').textContent = "Done";
-  await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+  if (privateStepNeeded({ installed: false, source: app.source, isPublic })) {
+    step("private");
+    go.textContent = "Set up my own app…";
+    go.onclick = () => {
+      hintOpenSettings("signin-app"); // the page may reload once this dialog is done: the hint outlives that
+      dlg.close();
+    };
+    dlg.querySelector("#signin-install-anyway").onclick = () => T.opener.openUrl(url);
+  } else {
+    step("install");
+    go.textContent = `Install on ${f.name}`;
+    go.onclick = () => T.opener.openUrl(url);
+  }
+  await done;
+}
+
+/** sessionStorage key: Settings section to open once the page has settled (see account.js). */
+export const OPEN_SETTINGS_HINT = "kivi.openSettings";
+
+/** Remember to open Settings at `section` once the page has settled, even across a reload (account.js reads it). */
+export function hintOpenSettings(section) {
+  try {
+    sessionStorage.setItem(OPEN_SETTINGS_HINT, section);
+  } catch {
+    // no hint: the user opens Settings themselves
+  }
+}
+
+/** Ask the header to open Settings, scrolled to a section (account.js owns the dialog). */
+export const openSettingsAt = (section) => window.dispatchEvent(new CustomEvent("kivi:open-settings", { detail: { section } }));
+
+/**
+ * The explanation for a repository the forge answered 404 for ("add" in Remote
+ * project…, "link" in Link to remote…): a typo, or private and out of reach of
+ * the app signed in with. GitHub only reaches repositories the App is
+ * installed on, so the message says which way out fits: repository access,
+ * your own app (the built-in one is private), or, for a repository someone
+ * else owns, asking its owner to install your app. Returns HTML (`nwo` escaped).
+ * @param {import("../forge/index.js").Forge} f
+ * @param {string} nwo  "owner/repo" as typed
+ * @param {"add"|"link"} verb
+ */
+export async function notFoundHtml(f, nwo, verb) {
+  const name = escapeHtml(nwo);
+  const lead = `<code>${name}</code> isn't on ${escapeHtml(f.name)}`;
+  const token = tokenFor(f);
+  if (!token) return `${lead}, or it's private: sign in to ${escapeHtml(f.name)} to ${verb} it`;
+  if (!f.auth.appSlugKey) return `${lead}, or this account can't see it`; // no install concept (GitLab)
+  const app = await signInApp(f);
+  const isPublic = app.source === "built" && app.slug && f.appIsPublic ? await f.appIsPublic(app.slug) : null;
+  let login = null;
+  try {
+    login = (await f.user(token)).login;
+  } catch {
+    // unknown: treated as the user's own repository
+  }
+  const owner = nwo.split("/")[0];
+  const kind = notFoundCase({ signedIn: true, login, owner, source: app.source, isPublic });
+  const url = app.slug ? f.web.appInstall(app.slug) : null;
+  const ownApp = `<a href="#" data-open-settings>Use your own app</a>`;
+  if (kind === "own-private-builtin") return `${lead}, or it's private: KiVi's built-in app can't reach your private repositories. ${ownApp}`;
+  if (kind === "shared-private-builtin") return `${lead}, or it's private. ${escapeHtml(owner)} would have to install an app on it, and KiVi's built-in app is private so nobody but its owner can. ${ownApp}`;
+  const access = url ? `If it's private, add it to KiVi's <a href="${escapeHtml(url)}">repository access</a>, then try again` : `If it's private, add it to your app's repository access, then try again`;
+  if (kind === "shared") {
+    return `${lead}, or KiVi can't see it. If <code>${escapeHtml(owner)}</code> shared it with you, only its owner (for an organisation: an owner of it) can install your app on it: ${
+      url ? `<button type="button" class="btn small" data-copy-install="${escapeHtml(url)}" data-owner="${escapeHtml(owner)}">Copy install link for the owner</button>` : "set your app's URL name in Settings → Sign-in app to get a link"
+    }. If you can administer it yourself, ${url ? `add it to your app's <a href="${escapeHtml(url)}">repository access</a>` : "add it to your app's repository access"}.`;
+  }
+  return `${lead}, or KiVi can't see it. ${access}`;
+}
+
+/** Fill `el` with notFoundHtml and make its links work (copy link, open Settings). */
+export async function showNotFound(el, f, nwo, verb) {
+  el.innerHTML = await notFoundHtml(f, nwo, verb);
+  el.querySelector("[data-open-settings]")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openSettingsAt("signin-app");
+  });
+  const copy = el.querySelector("[data-copy-install]");
+  copy?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(copy.dataset.copyInstall);
+      toast(`Install link copied: send it to ${copy.dataset.owner}; it only works if your app can be installed on other accounts (see Your own sign-in app)`);
+    } catch (e) {
+      toast(`Couldn't copy the link: ${e.message ?? e}`, true);
+    }
+  });
+  el.hidden = false;
 }

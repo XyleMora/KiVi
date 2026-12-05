@@ -218,6 +218,28 @@ README doesn't: conventions, environment and pitfalls.
   `KIVI_GITHUB_APP_SLUG=<url-name>`. Otherwise the dialog asks and stores
   `githubAppClientId` / `githubAppSlug` in settings (a new key on purpose: an
   old OAuth App `oauthClientId` is ignored, so the user is asked again).
+- **Your own sign-in app** (the user's choice; the official GitHub App is
+  private, so nobody else could install it, and making it public would let its
+  owner mint tokens for every installation): settings `customApps` =
+  `{forgeId: {clientId, slug?}}` (Settings → Sign-in app, account.js). The
+  choice lives in `signInApp(f)` (tauri.js, decisions in the pure
+  `src/desktop/signin-app.js`): custom → built-in → the one entered in the
+  dialog (`githubAppClientId` etc., never migrated into `customApps`); the
+  slug always comes from the same source as the client ID. A token belongs to
+  its app, so `dropStaleAccount(f)` signs out of a forge when the account's
+  `auth.clientId` differs from the one in use (after Save, and at page load
+  before the first refresh; accounts without a recorded app stay: `auth: null`
+  ones are already dropped by the pasted-token cleanup). A custom app
+  that GitHub doesn't know is never deleted (unlike an entered one).
+  `forge.appIsPublic(slug)` (no token; cached in sessionStorage only when
+  GitHub answered) drives the sign-in dialog's `private` step: built-in app,
+  not installed anywhere and private → explain and offer Settings (event
+  `kivi:open-settings` with `{section: "signin-app"}`, handled in account.js)
+  instead of the dead install page. `notFoundHtml`/`showNotFound` (tauri.js,
+  cases in `notFoundCase`) word the 404 of Remote project… and Link to
+  remote…, including "Copy install link for the owner" for repositories
+  someone else owns. User guide: `docs/README.md` → Your own sign-in app.
+  Roadmap (managed config, GHES, SAML, several accounts) is not implemented.
 - **Sign-in is the only way to give access** (the user's choice, for GitLab
   too): there's no token field.
 - Status: the dialog flow was tested headless with a mocked `window.__TAURI__`
@@ -621,6 +643,7 @@ gjs -m tests/review.js                       # GitHub adapter and forge interfac
 gjs -m tests/gitlab.js                       # GitLab adapter, mocked
 gjs -m tests/models.js                       # 3D model path resolution order
 gjs -m tests/updates.js                      # update check throttle, skip, switched off
+gjs -m tests/signin-app.js                   # sign-in app choice, sign-out on change, not-found cases
 python3 -m unittest tests/test_update_manifest.py   # the updater's latest.json writer
 cargo test --manifest-path src-tauri/Cargo.toml --lib   # Rust: model folders, git (needs dist/web)
 tests/smoke.sh                               # pages load cleanly, viewer opens pic_programmer (~15 s)
@@ -774,5 +797,8 @@ isn't (API 404 signed out, checked 2026-10-30). The README's quick start uses
 - No text merge of a file changed on both sides (on purpose: KiCad files
   don't merge reliably); Pull offers moving the commits to a new branch instead.
 - No code signing, notarisation or file associations.
+- Organisation rollout beyond "an org-owned app" and an internal build: managed
+  settings files for IT, GitHub Enterprise Server / `*.ghe.com` hosts, SAML SSO
+  messages (`X-GitHub-SSO`), several accounts at once.
 - In-app updates: a real update has only run on Apple Silicon macOS; Linux,
   Windows and Intel macOS are untested (see Updates).

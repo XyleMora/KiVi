@@ -22,7 +22,10 @@ change as easy to review as a code change.
   full review features.
 - **You are in control of access.** GitHub sign-in uses a GitHub App with
   fine-grained permissions, and you choose which repositories it can read;
-  GitLab sign-in uses an OAuth application.
+  GitLab sign-in uses an OAuth application. KiVi's built-in GitHub App is
+  private, so to reach *your* private repositories create your own app and
+  choose it in Settings → Sign-in app
+  ([how](docs/README.md#your-own-sign-in-app)).
 - **KiCad 6 to 10.** Tested against the demo projects that ship with KiCad 10.
 
 ## What you get
@@ -206,7 +209,7 @@ version and, if you can, the file. Good to know before you start:
 ## Using KiVi
 
 The [user guide](docs/README.md) covers every feature in detail:
-[Projects](docs/README.md#projects) · [Schematic, PCB and 3D](docs/README.md#schematic-pcb-and-3d) · [Visual diff](docs/README.md#visual-diff) · [Pull requests](docs/README.md#pull-requests) · [Review comments on pull requests](docs/README.md#review-comments-on-pull-requests) · [Change requests as issues](docs/README.md#change-requests-as-issues) · [Local copies, branches and pushing](docs/README.md#local-copies-branches-and-pushing) · [Linking KiCad](docs/README.md#linking-kicad) · [Updates](docs/README.md#updates) · [Signing in to GitHub and GitLab](docs/README.md#signing-in-to-github-and-gitlab) · [Links into the viewer](docs/README.md#links-into-the-viewer) · [How the gallery stays fast](docs/README.md#how-the-gallery-stays-fast).
+[Projects](docs/README.md#projects) · [Schematic, PCB and 3D](docs/README.md#schematic-pcb-and-3d) · [Visual diff](docs/README.md#visual-diff) · [Pull requests](docs/README.md#pull-requests) · [Review comments on pull requests](docs/README.md#review-comments-on-pull-requests) · [Change requests as issues](docs/README.md#change-requests-as-issues) · [Local copies, branches and pushing](docs/README.md#local-copies-branches-and-pushing) · [Linking KiCad](docs/README.md#linking-kicad) · [Updates](docs/README.md#updates) · [Signing in to GitHub and GitLab](docs/README.md#signing-in-to-github-and-gitlab) · [Your own sign-in app](docs/README.md#your-own-sign-in-app) · [Links into the viewer](docs/README.md#links-into-the-viewer) · [How the gallery stays fast](docs/README.md#how-the-gallery-stays-fast).
 
 ## Known limitations
 
@@ -288,7 +291,8 @@ To build in your own GitHub App, set `KIVI_GITHUB_CLIENT_ID` and
 `KIVI_GITHUB_APP_SLUG` when building, and for GitLab your gitlab.com OAuth
 application's ID as `KIVI_GITLAB_CLIENT_ID` (in CI: the repository variables
 of the same names, under Settings → Secrets and variables → Actions →
-Variables); without them the sign-in dialog asks for them. GitHub's
+Variables); without them the sign-in dialog asks for them. An app chosen in
+Settings (`customApps`) takes precedence over the built-in one. GitHub's
 device-flow endpoints don't send CORS headers, so sign-in requests run in Rust
 (`oauth_post` in `src-tauri/src/lib.rs`, for both forges).
 
@@ -389,6 +393,7 @@ gjs -m tests/review.js
 gjs -m tests/gitlab.js
 gjs -m tests/models.js
 gjs -m tests/updates.js          # when an update check is due, which update is shown
+gjs -m tests/signin-app.js       # which sign-in app is used, sign-out on a change, not-found messages
 python3 -m unittest tests/test_update_manifest.py   # the updater's latest.json
 cargo test --manifest-path src-tauri/Cargo.toml --lib   # Rust side: model folders, git (needs dist/web: run tools/build_web.py once)
 

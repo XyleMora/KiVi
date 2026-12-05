@@ -22,9 +22,9 @@ change as easy to review as a code change.
   full review features.
 - **You are in control of access.** GitHub sign-in uses a GitHub App with
   fine-grained permissions, and you choose which repositories it can read;
-  GitLab sign-in uses an OAuth application. KiVi's built-in GitHub App is
-  private, so to reach *your* private repositories create your own app and
-  choose it in Settings → Sign-in app
+  GitLab sign-in uses an OAuth application. Install KiVi's GitHub App on the
+  repositories you want it to see, or, if you'd rather hold the keys
+  yourself, create your own app and choose it in Settings → Sign-in app
   ([how](docs/README.md#your-own-sign-in-app)).
 - **KiCad 6 to 10.** Tested against the demo projects that ship with KiCad 10.
 

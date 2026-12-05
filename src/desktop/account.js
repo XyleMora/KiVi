@@ -49,7 +49,7 @@ const SETTINGS_HTML = `
   <div class="muted settings-hint" id="set-kicad-status" aria-live="polite"></div>
   <div id="set-signin-app" tabindex="-1">
     <h3 class="settings-sub">Sign-in app</h3>
-    <p class="muted settings-hint">Use your own app to reach your private repositories: nobody else gets access through it.
+    <p class="muted settings-hint">Optional: sign in through your own app instead of KiVi's, so nobody else holds keys to your repositories.
       <a href="${USER_GUIDE}#your-own-sign-in-app">How to create one</a></p>
     ${FORGES.map(
       (f) => `<div class="own-app" data-forge="${escapeHtml(f.id)}">

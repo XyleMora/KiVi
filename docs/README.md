@@ -368,14 +368,15 @@ application*, any name and redirect URI, **Confidential unticked**, scopes
 
 ### Your own sign-in app
 
-KiVi's official builds sign in through KiVi's own GitHub App, which is
-**private**: GitHub only lets a private App be installed by its owner. So
-anyone else can sign in with it and read public repositories, but can't give
-it access to their private ones (its install page says "page not found").
-That's on purpose: the owner of a GitHub App can create tokens for every
-repository it is installed on, so nobody should have to install an App they
-don't control. The way out is an app of your own, which only you hold the keys
-to. Settings → **Sign-in app** takes precedence over the app built into KiVi.
+KiVi's official builds sign in through KiVi's own GitHub App
+([KiVi - KiCad source control viewer](https://github.com/apps/kivi-kicad-source-control-viewer)),
+which is public: anyone can install it on the repositories they choose, and
+that's all most people need. The owner of a GitHub App can, however, create
+tokens for every repository it is installed on, so installing KiVi's App means
+trusting its owner with those repositories. If you'd rather not, or your
+organisation doesn't allow third-party apps, use an app of your own, which
+only you hold the keys to. Settings → **Sign-in app** takes precedence over
+the app built into KiVi.
 
 For GitHub (about five minutes, free):
 
@@ -422,9 +423,11 @@ only way to give access.
 A colleague made you a collaborator on a private repository of theirs. A
 GitHub App only reaches repositories it is **installed on**, and only the
 repository's owner (or an organisation owner) can install an App there, so
-your app can't see it until someone with that right installs it. Three ways:
+KiVi can't see it until someone with that right installs the app you sign in
+with. Three ways:
 
-1. **Their repository, your app**: set your app to *Any account*. Add the
+1. **Their repository, the app you use**: with KiVi's App, nothing to set up;
+   with your own, set it to *Any account*. Add the
    repository in KiVi (**+** → Remote project…): the "not found" message has
    **Copy install link for the owner**. Send it; the owner opens it, chooses
    *Only select repositories* and the repository. It then shows in your
@@ -457,8 +460,12 @@ your app can't see it until someone with that right installs it. Three ways:
 
 #### If something doesn't work
 
-- **Install on GitHub shows "page not found"**: the app is private and you
-  aren't its owner. Use your own app (above).
+- **Install on GitHub shows "page not found"**: the app you sign in with is
+  private and you aren't its owner: make it public or use your own app
+  (above). In KiVi 0.3.0 the link pointed to a wrong address; install KiVi's
+  App from
+  [its page](https://github.com/apps/kivi-kicad-source-control-viewer/installations/new)
+  instead, or update KiVi.
 - **A private repository isn't found** in Remote project… or Link to remote…:
   your app isn't installed on it. Add it under **Repository access**; if
   someone else owns it, see *Repositories shared with you*.

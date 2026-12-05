@@ -28,4 +28,8 @@ export const ICONS = {
   download: stroke(`<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 11v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2"/>`),
   folder: stroke(`<path d="M1.5 4a1 1 0 0 1 1-1h3.6l1.5 1.5h5.9a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z"/>`),
   chevron: stroke(`<path d="M4.5 6.5 8 10l3.5-3.5"/>`),
+  close: stroke(`<path d="M4 4l8 8M12 4l-8 8"/>`),
+  // A chip with pins (Settings → KiCad) and an isometric cube (Settings → 3D models).
+  chip: stroke(`<rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6.5 4V2M9.5 4V2M6.5 14v-2M9.5 14v-2M4 6.5H2M4 9.5H2M14 6.5h-2M14 9.5h-2"/>`),
+  cube: stroke(`<path d="M8 1.8 13.5 4.9v6.2L8 14.2 2.5 11.1V4.9Z"/><path d="M2.5 4.9 8 8l5.5-3.1M8 8v6.2"/>`),
 };

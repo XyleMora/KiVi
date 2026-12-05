@@ -104,7 +104,7 @@ shoot() {
       --run "document.querySelector('#branch-menu').open = true;" --delay 3000 ;;
     settings-kicad) browser "inbox.html#projects" "$OUT/$1.png" \
       --wait "$THUMBS && document.querySelector('[data-act=settings]')" \
-      --run "$TOP document.querySelector('[data-act=settings]').click();" --delay 2500 ;;
+      --run "$TOP window.dispatchEvent(new CustomEvent('kivi:open-settings', {detail: {section: 'kicad'}}));" --delay 2500 ;;
     *) echo "unknown screenshot: $1" >&2; return 1 ;;
   esac
 }

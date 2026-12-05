@@ -8,7 +8,8 @@
 // `window.dispatchEvent(new CustomEvent("kivi:signin", {detail: {forge: id}}))`
 // (the review panel does, so it needs no Tauri imports; no detail = the default
 // forge chooser), and hears about saved settings through the "kivi:settings" event.
-// `kivi:open-settings` ({detail: {section: "signin-app"}}) opens Settings at a section.
+// `kivi:open-settings` ({detail: {section}}) opens Settings at a pane ("general", "kicad",
+// "models", "signin") or at the "signin-app" group.
 //
 // Settings → KiCad links an installed KiCad (settings.kicad, from kicad_inspect):
 // "Open in KiCad" uses its program, and the 3D view its path variables.
@@ -30,54 +31,110 @@ const KICAD_HINT = /Windows/.test(navigator.userAgent)
 
 const USER_GUIDE = "https://github.com/XyleMora/KiVi/blob/main/docs/README.md";
 
+// The Settings panes, in sidebar order. `section` names in openSettings() map to these
+// (and "signin-app", the Sign-in app group, to "signin").
+const PANES = [
+  ["general", "General", "gear"],
+  ["kicad", "KiCad", "chip"],
+  ["models", "3D models", "cube"],
+  ["signin", "Sign-in", "key"],
+];
+
+/** A row with a label, a description and a switch on the right; the whole row toggles it. */
+const switchRow = (id, label, desc, descId = "") => `
+      <label class="prefs-row" for="${id}">
+        <span class="prefs-text"><span class="prefs-label">${label}</span><span class="prefs-desc"${descId ? ` id="${descId}" aria-live="polite"` : ""}>${desc}</span></span>
+        <input type="checkbox" class="switch" id="${id}">
+      </label>`;
+
+const ownAppHtml = (f) => {
+  const id = escapeHtml(f.id);
+  return `
+      <div class="own-app" data-forge="${id}">
+        ${switchRow(`set-own-app-${id}`, `Use my own ${escapeHtml(f.name)} ${escapeHtml(f.auth.appName.replace(/^GitHub /, ""))}`, "", `set-own-app-${id}-status`)}
+        <div class="own-app-fields" hidden>
+          <label class="field-label" for="set-own-app-${id}-id">${escapeHtml(f.auth.idLabel)}</label>
+          <input id="set-own-app-${id}-id" class="input mono" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(f.auth.idPlaceholder)}">
+          ${
+            f.auth.appSlugKey
+              ? `<label class="field-label" for="set-own-app-${id}-slug">App URL name <span class="muted">(${escapeHtml(f.host)}/apps/<em>name</em>)</span></label>
+          <input id="set-own-app-${id}-slug" class="input mono" spellcheck="false" autocomplete="off" placeholder="my-kivi">`
+              : ""
+          }
+          <div class="settings-hint error-text" id="set-own-app-${id}-error" role="alert" hidden></div>
+        </div>
+      </div>`;
+};
+
 const SETTINGS_HTML = `
-<form method="dialog" class="settings">
-  <h2>Settings</h2>
-  <label class="check"><input type="checkbox" id="set-sch-dark"> Dark schematic</label>
-  <label class="field-label" for="set-model-sources">3D model sources <span class="muted">(one per line; after the project, folders first, then the rest in order)</span></label>
-  <textarea id="set-model-sources" class="input mono" rows="4" spellcheck="false"></textarea>
-  <div class="row between gap">
-    <p class="muted settings-hint">A URL prefix for KiCad library models, a GitHub repository (<code>owner/repo</code>, <code>owner/repo@branch:folder</code>) or GitLab project address searched for models by file name, or a folder on this computer. A linked KiCad adds its own library and add-ons by itself.</p>
-    <button type="button" class="btn small" id="set-add-model-dir">Add folder…</button>
-  </div>
-  <label class="check"><input type="checkbox" id="set-load-models"> Load 3D component models</label>
-  <label class="field-label" for="set-kicad-path">KiCad <span class="muted">(its program or installation folder; for Open in KiCad and its 3D model folders)</span></label>
-  <div class="row gap">
-    <input id="set-kicad-path" class="input mono kicad-path" spellcheck="false" autocomplete="off">
-    <button type="button" class="btn small" id="set-kicad-browse">Browse…</button>
-  </div>
-  <div class="muted settings-hint" id="set-kicad-status" aria-live="polite"></div>
-  <div id="set-signin-app" tabindex="-1">
-    <h3 class="settings-sub">Sign-in app</h3>
-    <p class="muted settings-hint">Optional: sign in through your own app instead of KiVi's, so nobody else holds keys to your repositories.
-      <a href="${USER_GUIDE}#your-own-sign-in-app">How to create one</a></p>
-    ${FORGES.map(
-      (f) => `<div class="own-app" data-forge="${escapeHtml(f.id)}">
-      <label class="check"><input type="checkbox" id="set-own-app-${escapeHtml(f.id)}"> Use my own ${escapeHtml(f.name)} ${escapeHtml(f.auth.appName.replace(/^GitHub /, ""))}</label>
-      <div class="own-app-fields" hidden>
-        <label class="field-label" for="set-own-app-${escapeHtml(f.id)}-id">${escapeHtml(f.auth.idLabel)}</label>
-        <input id="set-own-app-${escapeHtml(f.id)}-id" class="input mono" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(f.auth.idPlaceholder)}">
-        ${
-          f.auth.appSlugKey
-            ? `<label class="field-label" for="set-own-app-${escapeHtml(f.id)}-slug">App URL name (${escapeHtml(f.host)}/apps/<em>name</em>)</label>
-        <input id="set-own-app-${escapeHtml(f.id)}-slug" class="input mono" spellcheck="false" autocomplete="off" placeholder="my-kivi">`
-            : ""
-        }
-        <div class="muted settings-hint error-text" id="set-own-app-${escapeHtml(f.id)}-error" role="alert" hidden></div>
+<form method="dialog" class="prefs">
+  <header class="prefs-head">
+    <h2 id="prefs-title">Settings</h2>
+    <button type="button" class="prefs-close" id="set-close" aria-label="Close" title="Close (Esc)">${ICONS.close}</button>
+  </header>
+  <div class="prefs-body">
+    <nav class="prefs-nav" role="tablist" aria-orientation="vertical" aria-labelledby="prefs-title">
+      ${PANES.map(
+        ([id, label, icon]) =>
+          `<button type="button" role="tab" id="set-tab-${id}" data-pane="${id}" aria-controls="set-pane-${id}" aria-selected="false" tabindex="-1">${ICONS[icon]}<span>${label}</span></button>`,
+      ).join("")}
+    </nav>
+    <div class="prefs-panes">
+    <section class="prefs-pane" role="tabpanel" id="set-pane-general" aria-labelledby="set-tab-general" data-pane="general" hidden>
+      <h3 class="prefs-title">General</h3>
+      <div class="prefs-group">
+        <h4>Appearance</h4>
+        ${switchRow("set-sch-dark", "Dark schematic", "Draw schematic sheets on a dark background. Applies at once to open schematics.")}
       </div>
-      <div class="muted settings-hint" id="set-own-app-${escapeHtml(f.id)}-status" aria-live="polite"></div>
-    </div>`,
-    ).join("")}
+      <div class="prefs-group">
+        <h4>Updates</h4>
+        ${switchRow("set-check-updates", "Check for updates automatically", "Shortly after start-up and every 6 hours. Off: KiVi only checks when you ask.")}
+        <div class="prefs-row">
+          <span class="prefs-text"><span class="prefs-label">Version</span><span class="prefs-desc" id="set-update-status"></span></span>
+          <button type="button" class="btn small" id="set-update-now">Check now</button>
+        </div>
+      </div>
+    </section>
+    <section class="prefs-pane" role="tabpanel" id="set-pane-kicad" aria-labelledby="set-tab-kicad" data-pane="kicad" hidden>
+      <h3 class="prefs-title">KiCad</h3>
+      <p class="prefs-intro">Link an installed KiCad to enable <b>Open in KiCad</b> and let the 3D view find models in its libraries and path variables.</p>
+      <div class="prefs-group">
+        <h4>Installation</h4>
+        <label class="field-label" for="set-kicad-path">KiCad's program or installation folder</label>
+        <div class="row gap prefs-inline">
+          <input id="set-kicad-path" class="input mono kicad-path" spellcheck="false" autocomplete="off">
+          <button type="button" class="btn" id="set-kicad-browse">${ICONS.folder}<span>Browse…</span></button>
+        </div>
+        <div class="prefs-status" id="set-kicad-status" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="prefs-pane" role="tabpanel" id="set-pane-models" aria-labelledby="set-tab-models" data-pane="models" hidden>
+      <h3 class="prefs-title">3D models</h3>
+      <div class="prefs-group">
+        ${switchRow("set-load-models", "Load 3D component models", "Off: the 3D view shows the bare board, which opens faster and needs no downloads.")}
+      </div>
+      <div class="prefs-group">
+        <h4>Model sources</h4>
+        <p class="prefs-desc">One per line: a URL prefix for KiCad library models, a GitHub repository (<code>owner/repo</code>, <code>owner/repo@branch:folder</code>) or GitLab project searched by file name, or a folder on this computer. The project's own models always come first, then folders, then the rest in list order. A linked KiCad adds its library and add-ons by itself.</p>
+        <textarea id="set-model-sources" class="input mono" rows="6" spellcheck="false" aria-label="3D model sources"></textarea>
+        <div class="row end"><button type="button" class="btn small" id="set-add-model-dir">${ICONS.folder}<span>Add folder…</span></button></div>
+      </div>
+    </section>
+    <section class="prefs-pane" role="tabpanel" id="set-pane-signin" aria-labelledby="set-tab-signin" data-pane="signin" hidden>
+      <h3 class="prefs-title">Sign-in</h3>
+      <div class="prefs-group" id="set-signin-app" tabindex="-1">
+        <h4>Sign-in app</h4>
+        <p class="prefs-desc">Optional: sign in through your own app instead of KiVi's, so nobody else holds keys to your repositories. Changing the app signs you out of that forge.
+          <a href="${USER_GUIDE}#your-own-sign-in-app">How to create one</a></p>
+        ${FORGES.map(ownAppHtml).join("")}
+      </div>
+    </section>
+    </div>
   </div>
-  <label class="check"><input type="checkbox" id="set-check-updates"> Check for updates</label>
-  <div class="row between gap">
-    <p class="muted settings-hint" id="set-update-status"></p>
-    <button type="button" class="btn small" id="set-update-now">Check now</button>
-  </div>
-  <div class="row end gap">
+  <footer class="prefs-foot">
     <button type="button" class="btn" id="set-cancel">Cancel</button>
     <button value="save" class="btn primary">Save</button>
-  </div>
+  </footer>
 </form>`;
 
 /** The account menu: `face` is the button's content, `head` the top of the panel. */
@@ -193,6 +250,31 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
   });
 
   $("#set-cancel").addEventListener("click", () => dlg.close("cancel")); // Save is the form's default button: Enter in a field saves
+  $("#set-close").addEventListener("click", () => dlg.close("cancel"));
+
+  // The sidebar: vertical tabs (arrow keys, Home/End move between them, as ARIA tabs do).
+  const tabs = [...dlg.querySelectorAll('[role="tab"]')];
+  let pane = PANES[0][0]; // the last pane shown: Settings reopens there
+  function showPane(name, focusTab = false) {
+    if (!PANES.some(([id]) => id === name)) name = PANES[0][0];
+    pane = name;
+    for (const t of tabs) {
+      const on = t.dataset.pane === name;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      if (on && focusTab) t.focus();
+    }
+    for (const p of dlg.querySelectorAll('[role="tabpanel"]')) p.hidden = p.dataset.pane !== name;
+    dlg.querySelector(".prefs-panes").scrollTop = 0;
+  }
+  for (const t of tabs) t.addEventListener("click", () => showPane(t.dataset.pane));
+  dlg.querySelector('[role="tablist"]').addEventListener("keydown", (e) => {
+    const i = tabs.findIndex((t) => t.dataset.pane === pane);
+    const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showPane(tabs[(next + tabs.length) % tabs.length].dataset.pane, true);
+  });
   // Settings → Sign-in app: the user's own app per forge (settings.customApps).
   const ownBox = (f) => $(`#set-own-app-${f.id}`);
   const ownId = (f) => $(`#set-own-app-${f.id}-id`);
@@ -247,6 +329,7 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
   dlg.addEventListener("submit", (e) => {
     if (e.submitter?.value === "save" && !readApps()) {
       e.preventDefault();
+      showPane("signin"); // the message is on that pane, which may not be the one showing
       dlg.querySelector(".own-app-fields:not([hidden]) .error-text:not([hidden])")?.scrollIntoView?.({ block: "center" });
     }
   });
@@ -306,7 +389,10 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     }
   });
 
+  /** Show the pane `section` names (a pane id, or "signin-app" for that group); null keeps the last one. */
   const scrollToSection = (section) => {
+    if (!section) return;
+    showPane(section === "signin-app" ? "signin" : section);
     const target = section === "signin-app" ? $("#set-signin-app") : null;
     target?.scrollIntoView?.({ block: "start" });
     target?.focus({ preventScroll: true });
@@ -331,8 +417,10 @@ export function initHeader({ homeLinks = true, onAccountChange = () => location.
     showKicad(describeKicad(kicad));
     dlg.returnValue = ""; // Escape keeps the last one: it must not count as Save
     opening = false;
+    showPane(pane);
     dlg.showModal();
     scrollToSection(section);
+    if (!section) dlg.querySelector('[role="tab"][aria-selected="true"]')?.focus(); // not the close button
     // KiCad's own paths may have changed since it was linked (Preferences → Configure Paths).
     if (kicad) {
       const program = kicad.program;

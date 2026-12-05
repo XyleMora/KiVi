@@ -160,8 +160,15 @@ README doesn't: conventions, environment and pitfalls.
   adds the home icons (the home page has its own switch) and the account menu
   (`<details class="menu">`, closed on outside click or Escape): sign in,
   profile, repository access, Settings, sign out (see Signing in). It owns the only Settings
-  dialog (dark schematic `schDark`, `modelSources`, `loadModels`) and fires
-  `kivi:settings` on save (the schematic tab applies dark mode live). Shared
+  dialog and fires `kivi:settings` on save (the schematic tab applies dark mode
+  live). Settings is a sidebar of panes (`PANES`, ARIA vertical tabs, the
+  user's request): General (`schDark`, `checkUpdates`, Check now), KiCad,
+  3D models (`loadModels`, `modelSources`) and Sign-in (`customApps`); one
+  Save for all of them, a fixed height, reopens on the last pane;
+  `kivi:open-settings` with `{section}` (a pane id or "signin-app") opens one,
+  and a failed check on Save switches to the pane with the message. Its CSS
+  is scoped to `#settings` (`.prefs-*`, `input.switch`, desktop.css) because
+  other dialogs share `.settings`. Shared
   app code asks for a sign-in with `window.dispatchEvent(new CustomEvent("kivi:signin", {detail: {forge}}))`
   (the review panel's "Sign in to GitHub/GitLab" links), so it needs no Tauri import.
   Signing in or out reloads the viewer/diff page and refreshes the home page.
